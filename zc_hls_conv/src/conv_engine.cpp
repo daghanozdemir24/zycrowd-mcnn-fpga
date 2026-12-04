@@ -1,4 +1,4 @@
-/* =============================================================================
+/* =========================================================================
  * zc_hls_conv/src/conv_engine.cpp -- ZyCrowd INT8 konvolusyon motoru (Vitis HLS 2024.1)
  *
  * Akis (katman basina bir cagri):
@@ -10,22 +10,19 @@
  *       compute_tile : piksel x dokunus duzlestirilmis dongu, II=1, 64 MAC/cevrim, requant
  *       store_tile   : (pool) + sol/sag dolgu dahil tam satir burst yazimi
  * Bit-exact referans: zc_quant/golden.py GoldenModel.run_pl_layer
- * NOT: Bu dosya bu ortamda HLS ile derlenmedi; Faz 3'te C-sim ile dogrulanacak.
- * ===========================================================================*/
+ * ========================================================================= */
 #include "conv_engine.h"
 
-/* ---------------------------------------------------------------------------
+/* -------------------------------------------------------------------------
  * requant: y = clamp(((min(max(acc,0),2^24-1) * m + 2^(sh-1)) >> sh), 0, 255)
- * zc_quant/requant.py requant() ile BIREBIR ayni.
+ * sh >= 1 icin ((p >> (sh-1)) + 1) >> 1 ile birebir bit-exact aynidir.
  * ------------------------------------------------------------------------- */
-static act_t requant(acc_t acc, mq_t mq)
+static act_t requant(acc_t acc, rqm_t m, rqsh_t sh1)
 {
 #pragma HLS INLINE
-    accs_t a  = (acc < 0) ? accs_t(0) : ((acc > acc_t(ZC_REQ_ACC_MAX)) ? accs_t(ZC_REQ_ACC_MAX) : accs_t(acc)); /* Gorevi: ReLU + 24-bit doyurma */
-    rqm_t  m  = mq.range(14, 0);       /* Gorevi: carpan m (bit 14..0) | Bagimlilik: ZC_MQ_PACK */
-    rqsh_t sh = mq.range(21, 16);      /* Gorevi: kaydirma sh (bit 21..16) */
-    rqp_t  p  = (rqp_t)a * m;          /* Gorevi: 24x15 carpim -> tek DSP48E1 */
-    rqp_t  r  = (p + (rqp_t(1) << (sh - 1))) >> sh;  /* Gorevi: half-up yuvarlama + kaydirma */
+    accs_t a = (acc < 0) ? accs_t(0) : ((acc > acc_t(ZC_REQ_ACC_MAX)) ? accs_t(ZC_REQ_ACC_MAX) : accs_t(acc));
+    rqp_t  p = (rqp_t)a * m;                 /* Gorevi: 24x15 carpim -> tek DSP48E1 */
+    rqp_t  r = ((p >> sh1) + rqp_t(1)) >> 1; /* Gorevi: half-up yuvarlama + kaydirma (tek barrel shifter) */
     return (r > 255) ? act_t(255) : act_t(r);
 }
 
@@ -43,88 +40,130 @@ static word_t max8(word_t a, word_t b)
     return r;
 }
 
-/* ---------------------------------------------------------------------------
- * load_weights: kelime i -> lane (i % TM), adres (i / TM). Toplam cout_g * taps * TM word.
+/* -------------------------------------------------------------------------
+ * load_weights: kelime i -> lane (i & 7), adres (i >> 3). Toplam cout_g * taps * TM word.
  * q blogu: word j (0..cout_pad/2-1) = bias[2j] | bias[2j+1]<<32; sonra mq ayni duzende.
  * ------------------------------------------------------------------------- */
 static void load_weights(const word_t *wq, const word_t *qp,
                          word_t wbuf[TM][WBUF_DEPTH], acc_t bq[MAX_COUT], mq_t mqb[MAX_COUT],
-                         int cout_g, int taps)
+                         ap_uint<4> cout_g, ap_uint<10> taps)
 {
-    const int n_w = cout_g * taps * TM;          /* Gorevi: okunacak agirlik word sayisi | Birim: word */
-LW: for (int i = 0; i < n_w; i++) {
+    const ap_uint<13> cg_taps = (ap_uint<13>)cout_g * (ap_uint<13>)taps;
+#pragma HLS BIND_OP variable=cg_taps op=mul impl=fabric
+    const ap_uint<13> n_w = cg_taps << 3;
+LW: for (ap_uint<13> i = 0; i < n_w; i++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=120 max=3136
-        wbuf[i % TM][i / TM] = wq[i];
+        wbuf[i & 7][i >> 3] = wq[i];
     }
-    const int cout_pad = cout_g * TM;            /* Gorevi: dolgulu cikis kanali | Birim: kanal */
-LB: for (int j = 0; j < cout_pad / 2; j++) {
+    const ap_uint<5> cout_half = (ap_uint<5>)cout_g << 2;
+LB: for (ap_uint<5> j = 0; j < cout_half; j++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=4 max=24
         word_t v = qp[j];
-        bq[2 * j]     = (acc_t)v.range(31, 0);
-        bq[2 * j + 1] = (acc_t)v.range(63, 32);
+        ap_uint<6> j2 = (ap_uint<6>)j << 1;
+        bq[j2]     = (acc_t)v.range(31, 0);
+        bq[j2 | 1] = (acc_t)v.range(63, 32);
     }
-LM: for (int j = 0; j < cout_pad / 2; j++) {
+LM: for (ap_uint<5> j = 0; j < cout_half; j++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=4 max=24
-        word_t v = qp[cout_pad / 2 + j];
-        mqb[2 * j]     = (mq_t)v.range(31, 0);
-        mqb[2 * j + 1] = (mq_t)v.range(63, 32);
+        word_t v = qp[(ap_uint<6>)cout_half + j];
+        ap_uint<6> j2 = (ap_uint<6>)j << 1;
+        mqb[j2]     = (mq_t)v.range(31, 0);
+        mqb[j2 | 1] = (mq_t)v.range(63, 32);
     }
 }
 
-/* ---------------------------------------------------------------------------
+/* -------------------------------------------------------------------------
  * load_tile: duzlem hc'nin r0..r0+rows_t-1 satirlari -> ibuf[(hc*rows_t + r) * in_stride + x]
  * ------------------------------------------------------------------------- */
 static void load_tile(const word_t *fm_in, word_t ibuf[IBUF_DEPTH],
-                      int r0, int rows_t, int in_stride, int in_plane, int cin_g)
+                      ap_uint<19> r0_off, ap_uint<12> n, ap_uint<16> in_plane, ap_uint<4> cin_g)
 {
-LT_HC: for (int hc = 0; hc < cin_g; hc++) {
+    ap_uint<19> src_base = r0_off;
+    ap_uint<12> dst_base = 0;
+LT_HC: for (ap_uint<4> hc = 0; hc < cin_g; hc++) {
 #pragma HLS LOOP_TRIPCOUNT min=1 max=6
-        const int n   = rows_t * in_stride;                       /* Gorevi: duzlem basina word | Birim: word */
-        const int src = hc * in_plane + r0 * in_stride;           /* Gorevi: kaynak word ofseti */
-        const int dst = hc * n;                                   /* Gorevi: ibuf hedef ofseti */
-LT_I:   for (int i = 0; i < n; i++) {
+LT_I:   for (ap_uint<12> i = 0; i < n; i++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=420 max=2688
-            ibuf[dst + i] = fm_in[src + i];
+            ibuf[dst_base + i] = fm_in[src_base + i];
         }
+        src_base += in_plane;
+        dst_base += n;
     }
 }
 
-/* ---------------------------------------------------------------------------
+/* -------------------------------------------------------------------------
  * compute_tile: bir doseme (th satir) x bir cikis grubu g (8 kanal).
- * Sayac sirasi (en ic -> dis): hc, kxi, ky ; sonra x, y. Agirlik adresi = g*taps + t.
+ * Sayac sirasi (en ic -> dis): hc, kxi, ky ; sonra x, y. Agirlik adresi = wbase + t.
  * ------------------------------------------------------------------------- */
 static void compute_tile(const word_t ibuf[IBUF_DEPTH], const word_t wbuf[TM][WBUF_DEPTH],
                          const acc_t bq[MAX_COUT], const mq_t mqb[MAX_COUT],
                          word_t obuf[OBUF_DEPTH],
-                         int g, int th, int w, int k, int kx_taps, int kx_step,
-                         int cin_g, int in_stride, int rows_t, int taps)
+                         ap_uint<4> g, ap_uint<10> wbase, ap_uint<4> th, ap_uint<8> w,
+                         ap_uint<4> k, ap_uint<4> kx_taps, ap_uint<4> kx_step,
+                         ap_uint<4> cin_g, ap_uint<8> in_stride, ap_uint<5> rows_t,
+                         ap_uint<10> taps)
 {
-    const int total = th * w * taps;   /* Gorevi: duzlestirilmis dongu uzunlugu | Birim: cevrim (II=1) */
-    const int wbase = g * taps;        /* Gorevi: grubun wbuf baslangic adresi | Birim: word */
-    int t   = 0;                       /* Gorevi: dokunus sayaci 0..taps-1 */
-    int hc  = 0;                       /* Gorevi: giris grubu sayaci 0..cin_g-1 */
-    int kxi = 0;                       /* Gorevi: yatay dokunus sayaci 0..kx_taps-1 */
-    int ky  = 0;                       /* Gorevi: dikey dokunus sayaci 0..k-1 */
-    int x   = 0;                       /* Gorevi: cikis sutunu 0..w-1 | Birim: piksel */
-    int y   = 0;                       /* Gorevi: dosemedeki cikis satiri 0..th-1 | Birim: satir */
-    acc_t acc[TM];                     /* Gorevi: 8 lane birikimi | Birim: INT32 */
+    const ap_uint<12> rows_t_stride = (ap_uint<12>)rows_t * (ap_uint<12>)in_stride;
+#pragma HLS BIND_OP variable=rows_t_stride op=mul impl=fabric
+    const ap_uint<12> hw = (ap_uint<12>)th * (ap_uint<12>)w;
+#pragma HLS BIND_OP variable=hw op=mul impl=fabric
+    const ap_uint<20> total = (ap_uint<20>)hw * (ap_uint<20>)taps;
+#pragma HLS BIND_OP variable=total op=mul impl=fabric
+
+    acc_t  bq_g[TM];
+    rqm_t  m_g[TM];
+    rqsh_t sh1_g[TM];
+#pragma HLS ARRAY_PARTITION variable=bq_g  type=complete dim=1
+#pragma HLS ARRAY_PARTITION variable=m_g   type=complete dim=1
+#pragma HLS ARRAY_PARTITION variable=sh1_g type=complete dim=1
+
+LOAD_QG: for (ap_uint<4> m = 0; m < TM; m++) {
+#pragma HLS PIPELINE II=1
+        ap_uint<6> qidx = ((ap_uint<6>)g << 3) | (ap_uint<6>)m;
+        bq_g[m]  = bq[qidx];
+        mq_t mqv = mqb[qidx];
+        m_g[m]   = mqv.range(14, 0);
+        sh1_g[m] = (rqsh_t)(mqv.range(21, 16) - 1);
+    }
+
+    const ap_uint<10> taps_m1    = taps - 1;
+    const ap_uint<4>  cin_g_m1   = cin_g - 1;
+    const ap_uint<4>  kx_taps_m1 = kx_taps - 1;
+    const ap_uint<4>  k_m1       = k - 1;
+    const ap_uint<8>  w_m1       = w - 1;
+
+    ap_uint<10> t       = 0;
+    ap_uint<4>  hc      = 0;
+    ap_uint<4>  kxi     = 0;
+    ap_uint<4>  ky      = 0;
+    ap_uint<8>  x       = 0;
+    ap_uint<11> out_idx = 0;
+    ap_uint<12> hc_off  = 0;
+    ap_uint<7>  kxi_off = 0;
+    ap_uint<12> ky_off  = 0;
+    ap_uint<12> y_off   = 0;
+
+    acc_t acc[TM];
 #pragma HLS ARRAY_PARTITION variable=acc type=complete dim=1
 
-CT: for (int i = 0; i < total; i++) {
+CT: for (ap_uint<20> i = 0; i < total; i++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=6000 max=23040
-        int ia = (hc * rows_t + y + ky) * in_stride + x + kxi * kx_step;   /* Gorevi: ibuf adresi | Birim: word */
-#pragma HLS BIND_OP variable=ia op=mul impl=fabric
-        word_t xin = ibuf[ia];         /* Gorevi: 8 giris kanalinin bir pikseli */
-        word_t packed = 0;             /* Gorevi: 8 lane'in requant sonucu (tek 64-bit yazim) */
+        ap_uint<12> ia = hc_off + y_off + ky_off + (ap_uint<12>)x + (ap_uint<12>)kxi_off;
+        word_t xin    = ibuf[ia];
+        word_t packed = 0;
+        const bool is_first = (t == 0);
+        const bool is_last  = (t == taps_m1);
+        const ap_uint<10> wa = wbase + t;
+
         for (int m = 0; m < TM; m++) {
 #pragma HLS UNROLL
-            word_t wv = wbuf[m][wbase + t];  /* Gorevi: lane m'nin 8 agirligi */
-            psum_t s = 0;                    /* Gorevi: 8 carpimin toplami */
+            word_t wv = wbuf[m][wa];
+            psum_t s  = 0;
             for (int n = 0; n < TN; n++) {
 #pragma HLS UNROLL
                 act_t  a = xin.range(8 * n + 7, 8 * n);
@@ -133,60 +172,109 @@ CT: for (int i = 0; i < total; i++) {
 #pragma HLS BIND_OP variable=p op=mul impl=dsp
                 s += p;
             }
-            acc_t nv = ((t == 0) ? bq[g * TM + m] : acc[m]) + s;
-            acc[m] = nv;
-            packed.range(8 * m + 7, 8 * m) = requant(nv, mqb[g * TM + m]);
+            acc_t nv = (is_first ? bq_g[m] : acc[m]) + s;
+            acc[m]   = nv;
+            packed.range(8 * m + 7, 8 * m) = requant(nv, m_g[m], sh1_g[m]);
         }
-        if (t == taps - 1) obuf[y * w + x] = packed;
-        if (++hc == cin_g) { hc = 0; if (++kxi == kx_taps) { kxi = 0; if (++ky == k) ky = 0; } }
-        if (++t == taps) { t = 0; if (++x == w) { x = 0; ++y; } }
+
+        if (is_last) {
+            obuf[out_idx] = packed;
+            out_idx++;
+        }
+
+        if (hc == cin_g_m1) {
+            hc     = 0;
+            hc_off = 0;
+            if (kxi == kx_taps_m1) {
+                kxi     = 0;
+                kxi_off = 0;
+                if (ky == k_m1) {
+                    ky     = 0;
+                    ky_off = 0;
+                } else {
+                    ky++;
+                    ky_off += in_stride;
+                }
+            } else {
+                kxi++;
+                kxi_off += kx_step;
+            }
+        } else {
+            hc++;
+            hc_off += rows_t_stride;
+        }
+
+        if (is_last) {
+            t = 0;
+            if (x == w_m1) {
+                x = 0;
+                y_off += in_stride;
+            } else {
+                x++;
+            }
+        } else {
+            t++;
+        }
     }
 }
 
-/* ---------------------------------------------------------------------------
+/* -------------------------------------------------------------------------
  * store_tile: doseme sonucunu cikis duzlemi g'ye yazar. Her satir sol/sag dolgu dahil
  * out_stride word'luk TEK burst'tur (slot yeniden kullanimi guvenli).
  * ------------------------------------------------------------------------- */
 static void store_tile(const word_t obuf[OBUF_DEPTH], word_t *fm_out,
-                       int g, int r0, int th, int w, bool pool, int pad_out,
-                       int out_stride, int out_plane)
+                       ap_uint<19> g_out_off, ap_uint<8> r0, ap_uint<4> th, ap_uint<8> w,
+                       bool pool, ap_uint<4> pad_out, ap_uint<8> out_stride)
 {
-    const int rows_o = pool ? th / 2 : th;          /* Gorevi: yazilacak cikis satiri | Birim: satir */
-    const int w_o    = pool ? w / 2 : w;            /* Gorevi: cikis genisligi | Birim: piksel */
-    const int ro0    = (pool ? r0 / 2 : r0) + pad_out;  /* Gorevi: ilk cikis satiri (dolgulu koordinat) */
-ST_Y: for (int yy = 0; yy < rows_o; yy++) {
+    const ap_uint<4>  rows_o  = pool ? (ap_uint<4>)(th >> 1) : th;
+    const ap_uint<8>  w_o     = pool ? (ap_uint<8>)(w >> 1)  : w;
+    const ap_uint<8>  ro0     = (pool ? (ap_uint<8>)(r0 >> 1) : r0) + (ap_uint<8>)pad_out;
+    const ap_uint<8>  xo_end  = (ap_uint<8>)pad_out + w_o;
+    const ap_uint<16> ro0_off = (ap_uint<16>)ro0 * (ap_uint<16>)out_stride;
+#pragma HLS BIND_OP variable=ro0_off op=mul impl=fabric
+    ap_uint<19> dst_row = g_out_off + ro0_off;
+    ap_uint<11> ob_row  = 0;
+    const ap_uint<11> ob_step = pool ? ((ap_uint<11>)w << 1) : (ap_uint<11>)w;
+
+ST_Y: for (ap_uint<4> yy = 0; yy < rows_o; yy++) {
 #pragma HLS LOOP_TRIPCOUNT min=4 max=8
-        const int dst = g * out_plane + (ro0 + yy) * out_stride;   /* Gorevi: satir hedef word ofseti */
-ST_X:   for (int xo = 0; xo < out_stride; xo++) {
+ST_X:   for (ap_uint<8> xo = 0; xo < out_stride; xo++) {
 #pragma HLS PIPELINE II=2
 #pragma HLS LOOP_TRIPCOUNT min=40 max=168
-            const int xi = xo - pad_out;            /* Gorevi: dolgusuz cikis sutunu */
             word_t v = 0;
-            if (xi >= 0 && xi < w_o) {
+            if (xo >= pad_out && xo < xo_end) {
+                ap_uint<8> xi = xo - (ap_uint<8>)pad_out;
                 if (pool) {
-                    const int b = (2 * yy) * w + 2 * xi;
+                    ap_uint<11> b = ob_row + ((ap_uint<11>)xi << 1);
                     v = max8(max8(obuf[b], obuf[b + 1]), max8(obuf[b + w], obuf[b + w + 1]));
                 } else {
-                    v = obuf[yy * w + xi];
+                    v = obuf[ob_row + (ap_uint<11>)xi];
                 }
             }
-            fm_out[dst + xo] = v;
+            fm_out[dst_row + xo] = v;
         }
+        dst_row += out_stride;
+        ob_row  += ob_step;
     }
 }
 
 /* Gorevi: duzlem g'nin ust (0..pad_out-1) ve alt (pad_out+h_out..out_rows-1) satirlarini sifirlar */
-static void write_pad_rows(word_t *fm_out, int g, int pad_out, int h_out, int out_stride, int out_plane)
+static void write_pad_rows(word_t *fm_out, ap_uint<19> g_out_off,
+                           ap_uint<4> pad_out, ap_uint<8> h_out, ap_uint<8> out_stride)
 {
-    const int out_rows = h_out + 2 * pad_out;      /* Gorevi: duzlem yuksekligi | Birim: satir */
-PR_R: for (int r = 0; r < out_rows; r++) {
+    const ap_uint<8> out_rows  = h_out + ((ap_uint<8>)pad_out << 1);
+    const ap_uint<8> bot_start = (ap_uint<8>)pad_out + h_out;
+    ap_uint<19> row_off = g_out_off;
+PR_R: for (ap_uint<8> r = 0; r < out_rows; r++) {
 #pragma HLS LOOP_TRIPCOUNT min=30 max=66
-        if (r >= pad_out && r < pad_out + h_out) continue;
-PR_X:   for (int xo = 0; xo < out_stride; xo++) {
+        if (r < pad_out || r >= bot_start) {
+PR_X:       for (ap_uint<8> xo = 0; xo < out_stride; xo++) {
 #pragma HLS PIPELINE II=1
 #pragma HLS LOOP_TRIPCOUNT min=40 max=168
-            fm_out[g * out_plane + r * out_stride + xo] = 0;
+                fm_out[row_off + xo] = 0;
+            }
         }
+        row_off += out_stride;
     }
 }
 
@@ -195,10 +283,10 @@ void conv_engine(const word_t *fm_in, const word_t *wq, const word_t *qp, word_t
                  ap_uint<8> pad_in, ap_uint<8> pad_out, ap_uint<16> cin_pad, ap_uint<16> cout_pad,
                  ap_uint<16> w, ap_uint<16> h, ap_uint<32> in_stride, ap_uint<32> out_stride)
 {
-#pragma HLS INTERFACE mode=m_axi port=fm_in  offset=slave bundle=gmem0 depth=DEPTH_FM max_read_burst_length=64 num_read_outstanding=4 max_write_burst_length=2 num_write_outstanding=1
+#pragma HLS INTERFACE mode=m_axi port=fm_in  offset=slave bundle=gmem0 depth=DEPTH_FM max_read_burst_length=64 num_read_outstanding=4
 #pragma HLS INTERFACE mode=m_axi port=wq     offset=slave bundle=gmem0 depth=DEPTH_W
 #pragma HLS INTERFACE mode=m_axi port=qp     offset=slave bundle=gmem0 depth=DEPTH_Q
-#pragma HLS INTERFACE mode=m_axi port=fm_out offset=slave bundle=gmem1 depth=DEPTH_FM max_write_burst_length=64 num_write_outstanding=4 max_read_burst_length=2 num_read_outstanding=1
+#pragma HLS INTERFACE mode=m_axi port=fm_out offset=slave bundle=gmem1 depth=DEPTH_FM max_write_burst_length=64 num_write_outstanding=4
 #pragma HLS INTERFACE mode=s_axilite port=fm_in      bundle=control
 #pragma HLS INTERFACE mode=s_axilite port=wq         bundle=control
 #pragma HLS INTERFACE mode=s_axilite port=qp         bundle=control
@@ -217,49 +305,69 @@ void conv_engine(const word_t *fm_in, const word_t *wq, const word_t *qp, word_t
 #pragma HLS INTERFACE mode=s_axilite port=out_stride bundle=control
 #pragma HLS INTERFACE mode=s_axilite port=return     bundle=control
 
-    static word_t wbuf[TM][WBUF_DEPTH];   /* Gorevi: lane basina agirlik | Birim: 8 x 512 word -> 8 BRAM36 */
+    static word_t wbuf[TM][WBUF_DEPTH];
 #pragma HLS ARRAY_PARTITION variable=wbuf type=complete dim=1
 #pragma HLS BIND_STORAGE variable=wbuf type=ram_1p impl=bram
-    static acc_t bq[MAX_COUT];            /* Gorevi: kanal bias'i | Birim: INT32 */
-#pragma HLS ARRAY_PARTITION variable=bq type=cyclic factor=8 dim=1
-    static mq_t mqb[MAX_COUT];            /* Gorevi: kanal requant parametresi | Birim: (sh<<16)|m */
-#pragma HLS ARRAY_PARTITION variable=mqb type=cyclic factor=8 dim=1
-    static word_t ibuf[IBUF_DEPTH];       /* Gorevi: giris dosemesi | Birim: 3072 word -> ~6 BRAM36 */
+    static acc_t bq[MAX_COUT];
+#pragma HLS ARRAY_PARTITION variable=bq type=cyclic factor=2 dim=1
+    static mq_t mqb[MAX_COUT];
+#pragma HLS ARRAY_PARTITION variable=mqb type=cyclic factor=2 dim=1
+    static word_t ibuf[IBUF_DEPTH];
 #pragma HLS BIND_STORAGE variable=ibuf type=ram_2p impl=bram
-    static word_t obuf[OBUF_DEPTH];       /* Gorevi: bir grubun doseme sonucu | Birim: 1280 word -> ~3 BRAM36 */
+    static word_t obuf[OBUF_DEPTH];
 #pragma HLS BIND_STORAGE variable=obuf type=ram_2p impl=bram
 
-    const bool x8      = (flags & ZC_FLAG_X8IN) != 0;            /* Gorevi: x8 girdisi mi */
-    const bool pool    = (flags & ZC_FLAG_POOL) != 0;            /* Gorevi: 2x2 pool var mi */
-    const int  K       = k;                                      /* Gorevi: cekirdek */
-    const int  cin_g   = x8 ? 1 : (int)(cin_pad / TN);           /* Gorevi: giris grubu sayisi */
-    const int  cout_g  = (int)(cout_pad / TM);                   /* Gorevi: cikis grubu sayisi */
-    const int  taps    = K * (int)kx_taps * cin_g;               /* Gorevi: lane basina dokunus | Bagimlilik: ZC_DESC_TAPS */
-    const int  H       = h;                                      /* Gorevi: konv cikis yuksekligi */
-    const int  W       = w;                                      /* Gorevi: konv cikis genisligi */
-    const int  istr    = in_stride;                              /* Gorevi: girdi satir uzunlugu | Birim: word */
-    const int  ostr    = out_stride;                             /* Gorevi: cikis satir uzunlugu | Birim: word */
-    const int  pout    = pad_out;                                /* Gorevi: cikis dolgusu */
-    const int  in_rows = x8 ? (H + 2 * MAX_PAD) : (H + 2 * (int)pad_in);  /* Gorevi: girdi duzlem yuksekligi | Bagimlilik: fmt.LayerDesc.in_rows */
-    const int  in_plane  = istr * in_rows;                       /* Gorevi: girdi duzlem boyu | Birim: word */
-    const int  h_out     = pool ? H / 2 : H;                     /* Gorevi: cikis yuksekligi */
-    const int  out_plane = ostr * (h_out + 2 * pout);            /* Gorevi: cikis duzlem boyu | Birim: word */
+    const bool        x8        = (flags & ZC_FLAG_X8IN) != 0;
+    const bool        pool      = (flags & ZC_FLAG_POOL) != 0;
+    const ap_uint<4>  K         = k;
+    const ap_uint<4>  cin_g     = x8 ? ap_uint<4>(1) : (ap_uint<4>)(cin_pad >> 3);
+    const ap_uint<4>  cout_g    = (ap_uint<4>)(cout_pad >> 3);
+    const ap_uint<8>  k_kxt     = (ap_uint<8>)K * (ap_uint<8>)kx_taps;
+#pragma HLS BIND_OP variable=k_kxt op=mul impl=fabric
+    const ap_uint<10> taps      = (ap_uint<10>)k_kxt * (ap_uint<10>)cin_g;
+#pragma HLS BIND_OP variable=taps op=mul impl=fabric
+    const ap_uint<8>  H         = h;
+    const ap_uint<8>  W         = w;
+    const ap_uint<8>  istr      = in_stride;
+    const ap_uint<8>  ostr      = out_stride;
+    const ap_uint<4>  pout      = pad_out;
+    const ap_uint<8>  in_rows   = x8 ? (ap_uint<8>)(H + 2 * MAX_PAD) : (ap_uint<8>)(H + ((ap_uint<8>)pad_in << 1));
+    const ap_uint<16> in_plane  = (ap_uint<16>)istr * (ap_uint<16>)in_rows;
+#pragma HLS BIND_OP variable=in_plane op=mul impl=fabric
+    const ap_uint<8>  h_out     = pool ? (ap_uint<8>)(H >> 1) : H;
+    const ap_uint<8>  out_rows  = h_out + ((ap_uint<8>)pout << 1);
+    const ap_uint<16> out_plane = (ap_uint<16>)ostr * (ap_uint<16>)out_rows;
+#pragma HLS BIND_OP variable=out_plane op=mul impl=fabric
 
     load_weights(wq, qp, wbuf, bq, mqb, cout_g, taps);
-G_PAD: for (int g = 0; g < cout_g; g++) {
+
+    ap_uint<19> g_out_off = 0;
+G_PAD: for (ap_uint<4> g = 0; g < cout_g; g++) {
 #pragma HLS LOOP_TRIPCOUNT min=1 max=6
-        write_pad_rows(fm_out, g, pout, h_out, ostr, out_plane);
+        write_pad_rows(fm_out, g_out_off, pout, h_out, ostr);
+        g_out_off += out_plane;
     }
-TILE: for (int r0 = 0; r0 < H; r0 += TH) {
+
+    const ap_uint<12> th_istr = (ap_uint<12>)istr << 3;
+    ap_uint<19> r0_off = 0;
+TILE: for (ap_uint<8> r0 = 0; r0 < H; r0 += TH) {
 #pragma HLS LOOP_TRIPCOUNT min=4 max=15
-        const int th     = (H - r0 < TH) ? (H - r0) : TH;        /* Gorevi: bu dosemenin satir sayisi (cift) */
-        const int rows_t = th + K - 1;                           /* Gorevi: gereken girdi satiri */
-        load_tile(fm_in, ibuf, r0, rows_t, istr, in_plane, cin_g);
-GRP:    for (int g = 0; g < cout_g; g++) {
+        const ap_uint<4>  th     = (H - r0 < TH) ? (ap_uint<4>)(H - r0) : ap_uint<4>(TH);
+        const ap_uint<5>  rows_t = (ap_uint<5>)th + (ap_uint<5>)K - 1;
+        const ap_uint<12> n_in   = (ap_uint<12>)rows_t * (ap_uint<12>)istr;
+#pragma HLS BIND_OP variable=n_in op=mul impl=fabric
+        load_tile(fm_in, ibuf, r0_off, n_in, in_plane, cin_g);
+
+        ap_uint<19> grp_out_off = 0;
+        ap_uint<10> wbase       = 0;
+GRP:    for (ap_uint<4> g = 0; g < cout_g; g++) {
 #pragma HLS LOOP_TRIPCOUNT min=1 max=6
-            compute_tile(ibuf, wbuf, bq, mqb, obuf, g, th, W, K, (int)kx_taps, (int)kx_step,
-                         cin_g, istr, rows_t, taps);
-            store_tile(obuf, fm_out, g, r0, th, W, pool, pout, ostr, out_plane);
+            compute_tile(ibuf, wbuf, bq, mqb, obuf, g, wbase, th, W, K,
+                         (ap_uint<4>)kx_taps, (ap_uint<4>)kx_step, cin_g, istr, rows_t, taps);
+            store_tile(obuf, fm_out, grp_out_off, r0, th, W, pool, pout, ostr);
+            grp_out_off += out_plane;
+            wbase       += taps;
         }
+        r0_off += th_istr;
     }
 }
