@@ -1,0 +1,23 @@
+# configs/mcnn_gray_160x120.yaml -- ZyCrowd float MCNN egitim konfigurasyonu
+# Yukleyici: zc_ml/config.py load_config() (bilinmeyen anahtar hata verir).
+data:
+  root: data/shanghaitech      # Gorevi: ShanghaiTech koku (git disi) | Birim: yol
+  part: B                      # Gorevi: seyrek sokak sahneleri (Part B) | Birim: A/B
+  in_w: 160                    # Gorevi: giris genisligi | Birim: piksel | Bagimlilik: model_format.h ZC_IMG_W, zc_ml/config.py IMG_W
+  in_h: 120                    # Gorevi: giris yuksekligi | Birim: piksel | Bagimlilik: ZC_IMG_H, IMG_H
+  density_scale: 100.0         # Gorevi: hedef carpani | Birim: carpan | Bagimlilik: ZC_DENSITY_SCALE, DENSITY_SCALE
+  sigma_mode: fixed            # Gorevi: Part B sabit sigma (15 px @1024 genislik) | Birim: fixed/adaptive | Bagimlilik: density.py
+  cache_dir: data/cache        # Gorevi: yogunluk .npy onbellegi | Birim: yol
+  val_split: 0.1               # Gorevi: dogrulama orani | Birim: 0..1
+model:
+  variant: mcnn                # Gorevi: mcnn (127.953 p) veya mcnn_half (36.279 p) | Bagimlilik: zc_ml/config.py layer_specs
+train:
+  epochs: 400                  # Gorevi: epoch sayisi | Birim: adet
+  batch: 8                     # Gorevi: mini-batch | Birim: goruntu (RTX 4050 6 GB icin rahat)
+  lr: 0.0001                   # Gorevi: AdamW ogrenme orani | Birim: -
+  weight_decay: 0.0001         # Gorevi: AdamW agirlik cezasi | Birim: -
+  seed: 1234                   # Gorevi: tohum | Birim: -
+  num_workers: 4               # Gorevi: DataLoader is parcacigi | Birim: adet
+  amp: true                    # Gorevi: karisik hassasiyet | Birim: bool
+  ckpt_dir: artifacts/ckpt     # Gorevi: checkpoint klasoru | Bagimlilik: configs/quant_int8.yaml float_ckpt
+  report_dir: artifacts/reports  # Gorevi: rapor klasoru | Bagimlilik: zc_verify/report.py

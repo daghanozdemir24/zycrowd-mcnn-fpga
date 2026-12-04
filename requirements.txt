@@ -1,0 +1,15 @@
+# requirements.txt -- ZyCrowd Python 3.10 sanal ortami (Ubuntu 22.04, RTX 4050)
+# torch/torchvision AYRI index'ten kurulur (scripts/zc_setup.sh):
+#   pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+# Gorevi her satirda: hangi pakette ve ne icin kullanildigi.
+brevitas>=0.11,<0.13              # zc_quant/qat.py: INT8 per-channel agirlik, UINT8 ReLU QAT
+numpy>=1.26,<2.2                  # tum paketler: golden int64 model, paketleme
+scipy>=1.11,<1.15                 # zc_ml/data/density.py: KDTree, ndimage.gaussian_filter, io.loadmat
+opencv-python-headless>=4.9,<5    # zc_ml/data/transforms.py: gri donusum, INTER_AREA olcekleme
+pyyaml>=6.0,<7                    # zc_ml/config.py: configs/*.yaml -> dataclass
+pandas>=2.1,<2.3                  # zc_verify/report.py: MAE/MSE/FPS CSV
+matplotlib>=3.8,<3.10             # yogunluk haritasi gorsellestirme
+tqdm>=4.66                        # egitim ilerleme cubugu
+tensorboard>=2.15,<2.19           # egitim egrileri
+pyserial>=3.5                     # zc_verify/bench_uart.py: UART1 okuma
+pytest>=8.0                       # zc_verify/tests: sozlesme, requant, golden testleri

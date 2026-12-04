@@ -1,0 +1,17 @@
+# configs/quant_int8.yaml -- ZyCrowd INT8 kuantizasyon / export konfigurasyonu
+# Tuketiciler: zc_quant/calibrate.py, zc_quant/qat.py, Makefile (export, vectors)
+variant: mcnn                              # Gorevi: model varyanti | Bagimlilik: mcnn_gray_160x120.yaml model.variant
+train_config: configs/mcnn_gray_160x120.yaml  # Gorevi: veri ayarlari icin egitim konfigurasyonu | Birim: yol
+float_ckpt: artifacts/ckpt/mcnn_float.pt   # Gorevi: kalibre edilecek float model | Bagimlilik: zc_ml/train.py CKPT_NAME
+n_calib: 200                               # Gorevi: kalibrasyon goruntu sayisi | Birim: adet | Bagimlilik: calibrate.py N_CALIB
+act_percentile: 99.99                      # Gorevi: s_out yuzdeligi | Birim: yuzde | Bagimlilik: calibrate.py ACT_PERCENTILE
+weight_bits: 8                             # Gorevi: agirlik biti (INT8, [-127,127]) | Birim: bit | Bagimlilik: model_format.h paketleme
+act_bits: 8                                # Gorevi: aktivasyon biti (UINT8) | Birim: bit | Bagimlilik: conv_engine act_t
+qparams_out: artifacts/model/qparams.npz   # Gorevi: kalibrasyon/QAT ciktisi | Bagimlilik: zc_quant/export.py --qparams
+max_mae_degradation: 0.05                  # Gorevi: INT8 MAE en fazla %5 kotu (Faz 2 bitti kriteri) | Birim: oran
+qat:
+  epochs: 20                               # Gorevi: QAT epoch | Birim: adet | Bagimlilik: qat.py QAT_EPOCHS
+  lr: 0.00001                              # Gorevi: QAT ogrenme orani | Bagimlilik: qat.py QAT_LR
+export:
+  out_dir: artifacts/model                 # Gorevi: model.bin + model_params.h klasoru | Bagimlilik: scripts/zc_sync.sh MODEL
+  n_synthetic_vectors: 4                   # Gorevi: sentetik test vektoru sayisi | Bagimlilik: Makefile vectors

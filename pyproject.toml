@@ -1,0 +1,16 @@
+# pyproject.toml -- ZyCrowd Python paketleri (duzenlenebilir kurulum: pip install -e .)
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zycrowd"
+version = "0.0.1"
+description = "ZyCrowd: ZYBO Zynq-7010 uzerinde INT8 MCNN kalabalik sayimi (Python tarafi)"
+requires-python = ">=3.10,<3.12"
+
+[tool.setuptools.packages.find]
+include = ["zc_ml*", "zc_quant*", "zc_verify*"]
+
+[tool.pytest.ini_options]
+testpaths = ["zc_verify/tests"]

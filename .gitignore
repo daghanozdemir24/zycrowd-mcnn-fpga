@@ -1,0 +1,74 @@
+# ===================== ZyCrowd / zycrowd-mcnn-fpga =====================
+# Kural: Git'e yalniz kaynak, konfigurasyon ve yeniden uretim betikleri girer.
+# .bit / .xsa / model.bin / vektorler / Vivado-Vitis klasorleri 'make' ile yeniden uretilir
+# ve etiket basina GitHub Releases'e yuklenir. Bos klasorler .gitkeep ile tutulur.
+
+# ---- Python / Antigravity ----
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+runs/
+
+# ---- Veri, ML ciktilari, build ve uretilen kopyalar (icerik yok, .gitkeep var) ----
+/data/**
+/artifacts/**
+/build/**
+/zc_ps_app/app/src/generated/**
+/zc_hls_conv/tb/tb_data/**
+!/data/**/
+!/artifacts/**/
+!/build/**/
+!/zc_ps_app/app/src/generated/
+!/zc_hls_conv/tb/tb_data/
+!**/.gitkeep
+*.npy
+*.npz
+*.h5
+*.pt
+*.pth
+*.onnx
+
+# ---- Vitis HLS 2024.1 ----
+zc_hls_conv/**/logs/
+zc_hls_conv/**/*.zip
+vitis_hls.log
+
+# ---- Vivado 2024.1 ----
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.srcs/
+*.xpr
+.Xil/
+*.jou
+*.log
+*.str
+*.dcp
+*.bit
+*.bin
+*.ltx
+*.xsa
+*.mmi
+NA/
+
+# ---- Vitis Unified 2024.1 ----
+_ide/
+.metadata/
+.analytics
+zc_ps_app/**/build/
+*.elf
+BOOT.BIN
+*.bif
+zc_ps_app/platform/
+
+# ---- Editor / OS ----
+.vscode/settings.json
+.idea/
+*.swp
+.DS_Store
