@@ -8,7 +8,7 @@ Akis:
   5) bias_q[c] = round(b[c] / (s_in * s_w[c])); M[c] = s_in*s_w[c]/s_out -> (m, sh) (requant.compute_mq).
   6) Fuse: w_eff[c] = w_fuse[c] * s_out(sutun(c)); bias float. -> qparams.npz
 Kullanim:
-    python -m zc_quant.calibrate --config configs/quant_int8.yaml
+  python -m zc_quant.calibrate --config configs/quant_int8.yaml
 """
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ import numpy as np
 import yaml
 
 from zc_ml.config import FUSE_CH, PIXEL_SCALE, layer_specs
-from .requant import compute_mq
+from .requant import ACC_MAX, UINT8_MAX, compute_mq
 
-S_IN0: float = 1.0 / PIXEL_SCALE     # Gorevi: ilk katman girdi olcegi (q_in = piksel) | Birim: float | Bagimlilik: zc_ml.config.PIXEL_SCALE
-W_QMAX: int = 127                    # Gorevi: simetrik INT8 ust sinir ([-127, 127], -128 kullanilmaz) | Birim: INT8
-A_QMAX: int = 255                    # Gorevi: UINT8 aktivasyon ust siniri | Birim: UINT8
-ACT_PERCENTILE: float = 99.99        # Gorevi: s_out icin aktivasyon yuzdeligi (aykiri degerleri kirpar) | Birim: yuzde
-N_CALIB: int = 200                   # Gorevi: kalibrasyon goruntu sayisi | Birim: adet
+S_IN0: float = 1.0 / PIXEL_SCALE        # Gorevi: ilk katman girdi olcegi (q_in = piksel) | Birim: float | Bagimlilik: zc_ml.config.PIXEL_SCALE
+W_QMAX: int = 127                       # Gorevi: simetrik INT8 ust sinir ([-127, 127], -128 kullanilmaz) | Birim: INT8
+A_QMAX: int = 255                       # Gorevi: UINT8 aktivasyon ust siniri | Birim: UINT8
+ACT_PERCENTILE: float = 99.99           # Gorevi: s_out icin aktivasyon yuzdeligi (aykiri degerleri kirpar) | Birim: yuzde
+N_CALIB: int = 200                      # Gorevi: kalibrasyon goruntu sayisi | Birim: adet
 FUSE_COL_CH = {"L4": (0, 8), "M4": (8, 18), "S4": (18, 30)}  # Gorevi: fuse kanal araligi (sutun bazli) | Bagimlilik: model_format.h ZC_FUSE_CH, golden.fuse
 
 
@@ -35,24 +35,67 @@ def round_half_away(x: np.ndarray) -> np.ndarray:
     return np.sign(x) * np.floor(np.abs(x) + 0.5)
 
 
-def quantize_weights(w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def quantize_weights(w: np.ndarray, s_w_min: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     """Gorevi: float [Cout,Cin,K,K] -> (int8 wq, float s_w[Cout]) kanal basina simetrik."""
     amax = np.abs(w).reshape(w.shape[0], -1).max(axis=1)
-    s_w = np.maximum(amax, 1e-12) / W_QMAX
+    s_w = np.maximum(np.maximum(amax, 1e-12) / W_QMAX, s_w_min)
     wq = np.clip(round_half_away(w / s_w[:, None, None, None]), -W_QMAX, W_QMAX).astype(np.int8)
     return wq, s_w
 
 
-def collect_activations(model, loader, n_images: int) -> Dict[str, np.ndarray]:
-    """Gorevi: her PL katmaninin (ReLU + pool sonrasi) cikis degerlerinden yuzdelik hesaplar.
+def collect_activations(
+    model,
+    loader,
+    n_images: int,
+    percentile: float = ACT_PERCENTILE,
+    seed: int = 0,
+    max_per_img: int = 20_000,
+) -> Dict[str, float]:
+    """Gorevi: her PL katmaninin (ReLU + pool sonrasi) cikis degerlerinden yuzdelik hesaplar."""
+    import torch
 
-    TODO(uygulama):
-      1) model.eval(); torch.no_grad(); her katmana forward hook tak (MCNN.act_taps() isimleri L1..S4).
-      2) Her batch'te hook ciktilarinin |x| degerlerini katman basina bir rezervuara ekle
-         (bellek icin goruntu basina 20.000 rastgele ornek).
-      3) n_images goruntuden sonra dur; {katman: np.percentile(rezervuar, ACT_PERCENTILE)} dondur.
-    """
-    raise NotImplementedError("collect_activations: TODO (torch hook'lari)")
+    model.eval()
+    dev = next(model.parameters()).device
+    rng = np.random.default_rng(seed)
+    buf: Dict[str, List[np.ndarray]] = {name: [] for name in model.blocks}
+    handles = []
+
+    def _make_hook(layer_name: str):
+        def _hook(_mod, _inp, out):
+            arr = out.detach().abs().cpu().numpy()
+            for i in range(arr.shape[0]):
+                flat = arr[i].reshape(-1)
+                if flat.size > max_per_img:
+                    idx = rng.integers(0, flat.size, size=max_per_img)
+                    flat = flat[idx]
+                buf[layer_name].append(flat.astype(np.float32, copy=False))
+        return _hook
+
+    for name, block in model.blocks.items():
+        handles.append(block.register_forward_hook(_make_hook(name)))
+
+    seen = 0
+    try:
+        with torch.no_grad():
+            for x, _ in loader:
+                rem = n_images - seen
+                if rem <= 0:
+                    break
+                if x.shape[0] > rem:
+                    x = x[:rem]
+                model(x.to(dev, non_blocking=True))
+                seen += x.shape[0]
+    finally:
+        for h in handles:
+            h.remove()
+
+    if seen == 0:
+        raise RuntimeError("Kalibrasyon icin hic goruntu okunamadi.")
+
+    return {
+        name: float(np.percentile(np.concatenate(buf[name]), percentile))
+        for name in model.blocks
+    }
 
 
 def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant: str) -> Dict[str, np.ndarray]:
@@ -68,7 +111,8 @@ def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant
             continue
         s_in = S_IN0 if s.level == 0 else s_prev[s.column]
         s_out = max(act_p[s.name], 1e-8) / A_QMAX
-        wq, s_w = quantize_weights(state[f"{s.name}.weight"])
+        s_w_min = (UINT8_MAX / ACC_MAX) * 1.02 * s_out / s_in
+        wq, s_w = quantize_weights(state[f"{s.name}.weight"], s_w_min=s_w_min)
         bias_q = round_half_away(state[f"{s.name}.bias"] / (s_in * s_w)).astype(np.int32)
         mm, ss = zip(*[compute_mq(float(s_in * sw / s_out)) for sw in s_w])
         out.update({f"{s.name}_wq": wq, f"{s.name}_bias": bias_q, f"{s.name}_m": np.array(mm),
@@ -84,18 +128,35 @@ def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant
 
 
 def main(argv: List[str] | None = None) -> None:
+    import torch
+    from zc_ml.config import load_config
+    from zc_ml.data.shanghaitech import make_loaders
+    from zc_ml.models.mcnn import MCNN
+
     ap = argparse.ArgumentParser(description="ZyCrowd PTQ kalibrasyonu")
     ap.add_argument("--config", type=Path, default=Path("configs/quant_int8.yaml"))
     a = ap.parse_args(argv)
     q = yaml.safe_load(a.config.read_text(encoding="utf-8"))
-    # TODO(uygulama):
-    #   import torch; from zc_ml.models.mcnn import MCNN; from zc_ml.data.shanghaitech import make_loaders
-    #   model = MCNN(q["variant"]); model.load_state_dict(torch.load(q["float_ckpt"])["model"])
-    #   loader = make_loaders(load_config(q["train_config"]))["train"]
-    #   act_p = collect_activations(model, loader, q["n_calib"])
-    #   state = {k: v.cpu().numpy() for k, v in model.state_dict().items()}
-    #   np.savez(q["qparams_out"], **build_qparams(state, act_p, q["variant"]))
-    raise SystemExit(f"TODO: {a.config} ile kalibrasyon akisini tamamlayin (yukaridaki adimlar)")
+
+    train_cfg = load_config(q["train_config"])
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = MCNN(q["variant"]).to(dev)
+    ckpt = torch.load(q["float_ckpt"], map_location=dev)
+    model.load_state_dict(ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt)
+
+    loader = make_loaders(train_cfg)["train"]
+    n_calib = int(q.get("n_calib", N_CALIB))
+    pct = float(q.get("act_percentile", ACT_PERCENTILE))
+
+    act_p = collect_activations(model, loader, n_calib, percentile=pct, seed=train_cfg.train.seed)
+    qparams = build_qparams(model.export_state(), act_p, q["variant"])
+
+    out_path = Path(q["qparams_out"])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(out_path, **qparams)
+
+    sh_all = np.concatenate([qparams[f"{s.name}_sh"] for s in layer_specs(q["variant"]) if s.name != "F"])
+    print(f"[zc_quant.calibrate] {n_calib} goruntu, p={pct}, sh=[{int(sh_all.min())}, {int(sh_all.max())}] -> {out_path}")
 
 
 if __name__ == "__main__":
