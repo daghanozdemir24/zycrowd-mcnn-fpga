@@ -145,12 +145,14 @@ SECTIONS
 .bss (NOLOAD) : {
    . = ALIGN(4);
    __bss_start__ = .;
+   __bss_start = .;
    *(.bss)
    *(.bss.*)
    *(.gnu.linkonce.b.*)
    *(COMMON)
    . = ALIGN(4);
    __bss_end__ = .;
+   __bss_end = .;
 } > ps7_ddr_0
 
 _SDA_BASE_ = __sdata_start + ((__sbss_end - __sdata_start) / 2 );

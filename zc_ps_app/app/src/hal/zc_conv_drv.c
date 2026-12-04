@@ -1,7 +1,8 @@
 /* zc_ps_app/app/src/hal/zc_conv_drv.c -- XConv_engine sarmalayicisi (polling + opsiyonel kesme) */
 #include <stddef.h>
 #include "xconv_engine.h"
-#include "xtime_l.h"
+#include "xiltimer.h"
+#include "xtimer_config.h"
 #include "zc_conv_drv.h"
 #include "zc_irq.h"
 

@@ -1,5 +1,6 @@
 /* zc_ps_app/app/src/util/zc_prof.c */
-#include "xtime_l.h"
+#include "xiltimer.h"
+#include "xtimer_config.h"
 #include "zc_prof.h"
 
 uint32_t zc_prof_us[ZC_PROF_SLOTS];        /* Gorevi: sureler | Birim: us */

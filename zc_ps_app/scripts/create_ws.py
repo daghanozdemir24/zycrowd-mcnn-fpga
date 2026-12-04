@@ -40,7 +40,7 @@ def main() -> None:
     client.set_workspace(path=str(ZC_WS))
 
     platform = client.create_platform_component(name=ZC_PLATFORM, hw_design=str(ZC_XSA), os=ZC_OS,
-                                                cpu=ZC_CPU, domain_name=ZC_DOMAIN, generate_dtb=False)
+                                                cpu=ZC_CPU, domain_name=ZC_DOMAIN)
     domain = platform.get_domain(name=ZC_DOMAIN)
     for lib in ZC_LIBS:
         domain.set_lib(lib_name=lib)
@@ -61,6 +61,13 @@ def main() -> None:
     (comp_src / "UserConfig.cmake").write_text(
         ZC_USER_CFG.read_text(encoding="utf-8").replace("@ZC_ROOT@", str(ZC_ROOT)), encoding="utf-8")
     shutil.copyfile(ZC_LSCRIPT, comp_src / "lscript.ld")
+    cmake_txt = comp_src / "CMakeLists.txt"
+    cm = cmake_txt.read_text(encoding="utf-8")
+    cm = cm.replace(
+        "aux_source_directory(${CMAKE_SOURCE_DIR} _sources)",
+        'file(GLOB_RECURSE _sources "${CMAKE_SOURCE_DIR}/*.c")\nlist(APPEND _sources ${USER_COMPILE_SOURCES})',
+    )
+    cmake_txt.write_text(cm, encoding="utf-8")
     app.build()
     print(f"[create_ws] {ZC_WS / ZC_APP} hazir; ELF: build/vitis_ws/{ZC_APP}/build/{ZC_APP}.elf")
     vitis.dispose()
