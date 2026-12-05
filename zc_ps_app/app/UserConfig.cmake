@@ -32,9 +32,9 @@ set(USER_INCLUDE_DIRECTORIES
 #   ZC_USE_EMBEDDED_MODEL: 1 = generated/model_params.h (SD'siz ilk test)
 #   ZC_LOG_LAYER_CRC: 1 = Faz 5 bit-exact dokumu ; ZC_USE_IRQ: 1 = Faz 6 kesme
 set(USER_COMPILE_DEFINITIONS
-    "ZC_IMAGE_SOURCE=0"
-    "ZC_USE_EMBEDDED_MODEL=0"
-    "ZC_LOG_LAYER_CRC=1"
+    "ZC_IMAGE_SOURCE=1"
+    "ZC_USE_EMBEDDED_MODEL=1"
+    "ZC_LOG_LAYER_CRC=0"
     "ZC_USE_IRQ=0"
     "ZC_MAX_FRAMES=0"
 )
