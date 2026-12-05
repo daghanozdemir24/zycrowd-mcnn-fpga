@@ -1,3 +1,4 @@
+#include "xil_io.h"
 /* zc_ps_app/app/src/hal/zc_conv_drv.c -- XConv_engine sarmalayicisi (polling + opsiyonel kesme) */
 #include <stddef.h>
 #include "xconv_engine.h"
@@ -14,6 +15,7 @@ int zc_conv_init(void)
     XConv_engine_Config *cfg = XConv_engine_LookupConfig(ZC_CONV_BASEADDR);   /* SDT: BaseAddress */
     if (cfg == NULL) return -1;
     if (XConv_engine_CfgInitialize(&g_cnn, cfg) != XST_SUCCESS) return -2;
+    if ((Xil_In32(0xF8F00208U) & 1U) == 0U) Xil_Out32(0xF8F00208U, 1U);
     g_ready = 1;
     return 0;
 }
