@@ -1,0 +1,31 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-9.2.0, pluggy-1.7.0 -- /home/maserati/projects/zycrowd-mcnn-fpga/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/maserati/projects/zycrowd-mcnn-fpga
+configfile: pyproject.toml
+collecting ... collected 22 items
+
+zc_verify/tests/test_contract_layout.py::test_defines_match_python PASSED [  4%]
+zc_verify/tests/test_contract_layout.py::test_ml_config_matches_contract PASSED [  9%]
+zc_verify/tests/test_contract_layout.py::test_struct_layout_matches_gcc PASSED [ 13%]
+zc_verify/tests/test_contract_layout.py::test_c_validates_python_model PASSED [ 18%]
+zc_verify/tests/test_contract_layout.py::test_copied_constants[zc_hls_conv/src/conv_engine.h-MAX_W-160] PASSED [ 22%]
+zc_verify/tests/test_contract_layout.py::test_copied_constants[zc_hls_conv/src/conv_engine.h-MAX_K-9] PASSED [ 27%]
+zc_verify/tests/test_contract_layout.py::test_copied_constants[zc_ps_app/app/src/mem/zc_memmap.h-FM_SLOT_BYTES-524288] PASSED [ 31%]
+zc_verify/tests/test_contract_layout.py::test_copied_constants[zc_ps_app/app/src/mem/zc_memmap.h-MODEL_MAX_BYTES-262144] PASSED [ 36%]
+zc_verify/tests/test_golden_vs_torch.py::test_ptq_chain PASSED           [ 40%]
+zc_verify/tests/test_pack_roundtrip.py::test_nchw8c_roundtrip PASSED     [ 45%]
+zc_verify/tests/test_pack_roundtrip.py::test_x8_layout PASSED            [ 50%]
+zc_verify/tests/test_pack_roundtrip.py::test_golden_equals_direct PASSED [ 54%]
+zc_verify/tests/test_pack_roundtrip.py::test_x8_c_matches_python PASSED  [ 59%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[0.9999] PASSED [ 63%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[0.5] PASSED    [ 68%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[0.25] PASSED   [ 72%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[0.001] PASSED  [ 77%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[0.00033] PASSED [ 81%]
+zc_verify/tests/test_requant.py::test_compute_mq_accuracy[2e-05] PASSED  [ 86%]
+zc_verify/tests/test_requant.py::test_compute_mq_rejects PASSED          [ 90%]
+zc_verify/tests/test_requant.py::test_requant_edges PASSED               [ 95%]
+zc_verify/tests/test_requant.py::test_requant_matches_c PASSED           [100%]
+
+============================== 22 passed in 4.70s ==============================
