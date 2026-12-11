@@ -19,6 +19,6 @@ train:
   weight_decay: 0.0001         # Gorevi: AdamW agirlik cezasi | Birim: -
   seed: 1234                   # Gorevi: tohum | Birim: -
   num_workers: 4               # Gorevi: DataLoader is parcacigi | Birim: adet
-  amp: true                    # Gorevi: karisik hassasiyet | Birim: bool
+  amp: false                    # Gorevi: karisik hassasiyet | Birim: bool
   ckpt_dir: artifacts/ckpt     # Gorevi: checkpoint klasoru | Bagimlilik: configs/quant_int8.yaml float_ckpt
   report_dir: artifacts/reports  # Gorevi: rapor klasoru | Bagimlilik: zc_verify/report.py
