@@ -23,7 +23,7 @@ W_BITS: int = 8               # Gorevi: agirlik bit genisligi | Birim: bit | Bag
 A_BITS: int = 8               # Gorevi: aktivasyon bit genisligi | Birim: bit | Bagimlilik: conv_engine act_t
 
 
-def build_qmodel(float_ckpt: str, variant: str):
+def build_qmodel(float_ckpt: str, variant: str, fuse_relu: bool = True):
     """Gorevi: float checkpoint'ten Brevitas MCNN kurar.
 
     TODO(uygulama):
@@ -37,6 +37,7 @@ def build_qmodel(float_ckpt: str, variant: str):
         pool = nn.MaxPool2d(2) if spec.pool else nn.Identity()
       Ilk katmandan once giris olcegi sabit 1/255 kabul edilir (girdi zaten piksel/255).
       float agirliklari kopyala: q.L1.weight.data = f.L1.weight.data ...
+      fuse: float nn.Conv2d(30, 1, 1); fuse_relu ise cikisina torch.relu (MCNN.forward ile ayni).
     """
     raise NotImplementedError("build_qmodel: TODO (Brevitas)")
 
@@ -47,10 +48,12 @@ def train_qat(qmodel, loaders, epochs: int, lr: float):
     raise NotImplementedError("train_qat: TODO")
 
 
-def extract_qparams(qmodel, variant: str):
+def extract_qparams(qmodel, variant: str, fuse_relu: bool = True):
     """Gorevi: Brevitas olceklerini qparams.npz sozlugune cevirir (calibrate.build_qparams ile ayni anahtarlar).
     TODO: s_w = conv.quant_weight().scale (kanal basina), wq = conv.quant_weight().int(),
-          s_out = act.act_quant.scale(), bias_q = round(b/(s_in*s_w)), (m, sh) = requant.compute_mq(...)."""
+          s_out = act.act_quant.scale(), bias_q = round(b/(s_in*s_w)), (m, sh) = requant.compute_mq(...).
+          out["F_relu"] = np.bool_(fuse_relu) yazilmali; yoksa export.load_qparams ReLU'suz (False) kabul eder.
+          fuse_relu degeri egitim konfigurasyonundan gelir: load_config(q["train_config"]).model.fuse_relu."""
     raise NotImplementedError("extract_qparams: TODO")
 
 

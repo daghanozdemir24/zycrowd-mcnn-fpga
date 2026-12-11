@@ -3,7 +3,7 @@
  * Tum kaynaklar ZC_IMG_W x ZC_IMG_H gri UINT8 uretir (egitimle ayni on isleme).
  *   ZC_SRC_SDFILE  : 0:/ZYCROWD/IMG*.PGM (Faz 5-6, golden vektorleriyle karsilastirma)
  *   ZC_SRC_PATTERN : sentetik desen (SD'siz duman testi)
- *   ZC_SRC_HDMI    : dvi2rgb + VDMA, 640x480 RGB -> gri -> 4x4 blok ortalama (Faz 7)
+ *   ZC_SRC_HDMI    : dvi2rgb + VDMA, 1280x720 RGB -> orta 960x720 -> gri -> 6x6 blok ortalama (Faz 7)
  * ===========================================================================*/
 #ifndef ZC_SRC_H
 #define ZC_SRC_H

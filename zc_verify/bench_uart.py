@@ -1,7 +1,7 @@
 """zc_verify/bench_uart.py -- UART1'den profil satirlarini okuyup FPS / katman suresi raporlar.
 
 Satir bicimi (util/zc_log.h, util/zc_prof.c):
-    ZC_PROF <katman|FRAME> <mikrosaniye>
+    ZC_PROF <katman|GRAB|FRAME> <mikrosaniye>   (GRAB: goruntu alma + x8 + flush)
 Kullanim:  python -m zc_verify.bench_uart --port /dev/ttyUSB1 --frames 100
 """
 from __future__ import annotations
@@ -44,6 +44,8 @@ def main(argv=None) -> int:
             exp = EXPECTED_CYCLES_M.get(k, 0) * 1e6 / FCLK_MHZ if k in EXPECTED_CYCLES_M else 0
             w.writerow([k, med, exp, med / exp if exp else ""])
     fps = 1e6 / statistics.median(samples["FRAME"])
+    if samples.get("GRAB"):
+        print(f"[bench_uart] medyan GRAB (goruntu + x8) = {statistics.median(samples['GRAB']) / 1000:.2f} ms")
     print(f"[bench_uart] medyan FPS = {fps:.2f} -> {a.out}")
     return 0
 

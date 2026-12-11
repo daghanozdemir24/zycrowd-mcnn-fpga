@@ -33,6 +33,12 @@
 #ifndef ZC_USE_IRQ
 #define ZC_USE_IRQ             0               /* Gorevi: 0 = yoklama (Faz 5), 1 = kesme (Faz 6) */
 #endif
+#ifndef ZC_ENABLE_HDMI
+#define ZC_ENABLE_HDMI         0               /* Gorevi: 1 = VDMA/HDMI surucusu derlenir (Faz 7 XSA) */
+#endif
+#if (ZC_IMAGE_SOURCE == ZC_SRC_HDMI) && !ZC_ENABLE_HDMI
+#error "ZC_IMAGE_SOURCE=2 (HDMI) icin ZC_ENABLE_HDMI=1 ve HDMI'li XSA gerekir"
+#endif
 #ifndef ZC_MAX_FRAMES
 #define ZC_MAX_FRAMES          0u              /* Gorevi: 0 = sonsuz dongu, N = N kare sonra dur | Birim: kare */
 #endif
@@ -104,9 +110,11 @@ int main(void)
     for (;;) {
         float count = 0.0f;                    /* Gorevi: kare sayimi | Birim: kisi */
         zc_prof_layer_begin(ZC_PROF_FRAME);
+        zc_prof_layer_begin(ZC_PROF_GRAB);
         if (src->grab(g_gray, &ctx.frame_id) != 0) { zc_log_err("grab", -1); break; }
         zc_x8_build(g_gray, (uint8_t *)FM_SLOT(ZC_SLOT_X8));
         zc_cache_flush(FM_SLOT(ZC_SLOT_X8), ZC_X8_BYTES);          /* Kural 1 */
+        zc_prof_layer_end(ZC_PROF_GRAB);                            /* HDMI'de donusum maliyeti burada gorunur */
         r = zc_sched_run((const uint8_t *)MODEL_BASE, MODEL_BASE, slots, &be, &count);
         zc_prof_layer_end(ZC_PROF_FRAME);
         if (r != ZC_OK) { zc_log_err("sched_run", r); break; }

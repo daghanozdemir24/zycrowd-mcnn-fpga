@@ -75,7 +75,7 @@
  * 5) Tanimlayici bayraklari (zc_layer_desc_t.flags)
  * ------------------------------------------------------------------------- */
 #define ZC_FLAG_POOL        (1u << 0) /* Gorevi: cikista 2x2 max-pool uygula | Birim: bit | Bagimlilik: conv_engine store_tile, fmt.py FLAG_POOL */
-#define ZC_FLAG_RELU        (1u << 1) /* Gorevi: ReLU (requant oncesi acc<0 -> 0); PL katmanlarinda hep 1 | Birim: bit | Bagimlilik: fmt.py FLAG_RELU */
+#define ZC_FLAG_RELU        (1u << 1) /* Gorevi: ReLU. PL: requant oncesi acc<0 -> 0 (hep 1). F: fuse ciktisina piksel basina ReLU (post/zc_fuse.c) | Birim: bit | Bagimlilik: fmt.py FLAG_RELU */
 #define ZC_FLAG_X8IN        (1u << 2) /* Gorevi: girdi x8 tamponu (kx_step=8, cin_pad=8, Hc=1) | Birim: bit | Bagimlilik: layer_scheduler.c ofset hesabi, fmt.py FLAG_X8IN */
 #define ZC_FLAG_PSONLY      (1u << 3) /* Gorevi: katman PL'de degil PS'te float calisir (yalniz F) | Birim: bit | Bagimlilik: fmt.py FLAG_PSONLY */
 

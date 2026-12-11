@@ -11,6 +11,7 @@ data:
   val_split: 0.1               # Gorevi: dogrulama orani | Birim: 0..1
 model:
   variant: mcnn                # Gorevi: mcnn (127.953 p) veya mcnn_half (36.279 p) | Bagimlilik: zc_ml/config.py layer_specs
+  fuse_relu: true              # Gorevi: fuse ciktisina ReLU (degistirmek yeniden egitim gerektirir; eski ReLU'suz checkpoint icin false) | Bagimlilik: ZC_FLAG_RELU
 train:
   epochs: 400                  # Gorevi: epoch sayisi | Birim: adet
   batch: 8                     # Gorevi: mini-batch | Birim: goruntu (RTX 4050 6 GB icin rahat)
@@ -18,6 +19,6 @@ train:
   weight_decay: 0.0001         # Gorevi: AdamW agirlik cezasi | Birim: -
   seed: 1234                   # Gorevi: tohum | Birim: -
   num_workers: 4               # Gorevi: DataLoader is parcacigi | Birim: adet
-  amp: true                    # Gorevi: karisik hassasiyet | Birim: bool
+  amp: false                    # Gorevi: karisik hassasiyet | Birim: bool
   ckpt_dir: artifacts/ckpt     # Gorevi: checkpoint klasoru | Bagimlilik: configs/quant_int8.yaml float_ckpt
   report_dir: artifacts/reports  # Gorevi: rapor klasoru | Bagimlilik: zc_verify/report.py

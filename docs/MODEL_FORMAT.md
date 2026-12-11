@@ -74,7 +74,7 @@ CRC32 (zlib ile aynı) `[desc_off, blob_off + blob_bytes)` üzerinden hesaplanı
 | S2 | 3 | POOL RELU | 24 | 48 | 80×60 | 82 | 42 | 1/1 | 1→2 | 27 | 10.368 |
 | S3 | 3 | RELU | 48 | 24 | 40×30 | 42 | 42 | 1/1 | 2→1 | 54 | 10.368 |
 | S4 | 3 | RELU | 24 | 16 | 40×30 | 42 | 40 | 1/0 | 1→7 | 27 | 3.456 |
-| F | 1 | PSONLY | 32 | 1 | 40×30 | – | – | – | 5,6,7→PS | – | 128 |
+| F | 1 | PSONLY RELU | 32 | 1 | 40×30 | – | – | – | 5,6,7→PS | – | 128 |
 
 Rastgele bring-up modeli için toplam dosya boyutu 146.240 bayttır. Değerler `python -m zc_verify.check_model artifacts/model/model.bin` ile yazdırılabilir.
 
@@ -83,7 +83,7 @@ Rastgele bring-up modeli için toplam dosya boyutu 146.240 bayttır. Değerler `
 - **Ağırlık (PL katmanı):** `W[Cout,Cin,K,K]` → Cin ve Cout 8'e dolgulanır → `(G, Tm, Hc, Tn, Ky, Kx)` → `(G, Ky, Kx, Hc, Tm, Tn)` sırasına transpoze → düzleştirilir. Her 8 bayt, bir çıkış lane'inin 8 giriş kanalıdır (kanal 0 en düşük bayt). HLS kelime `i`'yi lane `i % 8`, adres `i / 8 = g·taps + t`'ye yazar.
 - **Ağırlık (x8 katmanı):** `W'[co][j][ky][kxi] = W[co][0][ky][8·kxi + j]` (`8·kxi + j ≥ K` ise 0); Cin = 8, Kx = ⌈K/8⌉, Hc = 1.
 - **q bloğu:** `int32 bias[cout_pad]` ardından `uint32 mq[cout_pad]`, `mq = (sh << 16) | m`. Dolgu kanallarında bias = 0, mq = `(1<<16) | 2^14`.
-- **F:** `float32 w_eff[32]` (ilk 30 geçerli, `w_eff[c] = w_fuse[c] · s_out(sütun(c))`), ardından 64 bayta dolgulu `float32 bias`.
+- **F:** `float32 w_eff[32]` (ilk 30 geçerli, `w_eff[c] = w_fuse[c] · s_out(sütun(c))`), ardından 64 bayta dolgulu `float32 bias`. F'de `cin_pad = 32` kanal değil, bu dizinin uzunluğudur (`ZC_FUSE_W_LEN`). `flags` içinde `RELU` varsa PS her piksel değerini `max(0, ·)` ile kırpar (orijinal MCNN gibi); bayrak yoksa (eski dosyalar) kırpma yapılmaz.
 
 ## DDR öznitelik haritası düzeni (NCHW8c)
 

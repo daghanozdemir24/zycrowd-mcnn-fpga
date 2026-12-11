@@ -2,11 +2,12 @@
 #include "xil_printf.h"
 #include "model_format.h"
 #include "zc_log.h"
+#include "zc_prof.h"
 
-static const char *const k_names[ZC_N_LAYERS + 1u] = {    /* Gorevi: katman adlari | Bagimlilik: zc_quant/fmt.py LAYER_NAMES */
-    "L1", "L2", "L3", "L4", "M1", "M2", "M3", "M4", "S1", "S2", "S3", "S4", "F", "FRAME"};
+static const char *const k_names[ZC_PROF_SLOTS] = {      /* Gorevi: katman/profil adlari | Bagimlilik: zc_quant/fmt.py LAYER_NAMES, bench_uart.py */
+    "L1", "L2", "L3", "L4", "M1", "M2", "M3", "M4", "S1", "S2", "S3", "S4", "F", "GRAB", "FRAME"};
 
-const char *zc_layer_name(uint32_t idx) { return idx <= ZC_N_LAYERS ? k_names[idx] : "?"; }
+const char *zc_layer_name(uint32_t idx) { return idx < ZC_PROF_SLOTS ? k_names[idx] : "?"; }
 
 void zc_log_crc(uint32_t img, uint32_t layer, uint32_t crc)
 {

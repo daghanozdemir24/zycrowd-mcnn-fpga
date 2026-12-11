@@ -72,3 +72,5 @@ zc_ps_app/platform/
 .idea/
 *.swp
 .DS_Store
+
+!docs/evidence/*.log

@@ -5,7 +5,7 @@
  *   0x0010_0000 - 0x17FF_FFFF : kod/veri/stack/heap (lscript.ld ps7_ddr_0)
  *   0x1800_0000               : MODEL_BASE  (model.bin, 256 KB)
  *   0x1810_0000               : FM_SLOT(0..7) (8 x 512 KB)
- *   0x1900_0000               : FRAME_ADDR(0..2) (Faz 7: VDMA kareleri, 3 x 1 MB)
+ *   0x1900_0000               : FRAME_ADDR(0..2) (Faz 7: VDMA kareleri, 3 x 4 MB, 1280x720x3)
  * ===========================================================================*/
 #ifndef ZC_MEMMAP_H
 #define ZC_MEMMAP_H
@@ -23,7 +23,7 @@
 #define FM_SLOT(i)        (FM_BASE + (uint32_t)(i) * FM_SLOT_BYTES) /* Gorevi: i. slot adresi | Birim: adres */
 #define FM_END            FM_SLOT(ZC_FM_SLOTS)  /* Gorevi: slot alaninin sonu (0x1850_0000) */
 #define FRAME_BASE        0x19000000u  /* Gorevi: kamera kare tamponlari (Faz 7) | Birim: adres */
-#define FRAME_BYTES       0x00100000u  /* Gorevi: kare basina alan (640x480x3 = 900 KB) | Birim: bayt */
+#define FRAME_BYTES       0x00400000u  /* Gorevi: kare basina alan (1280x720x3 = 2,64 MB, 4 MB'a yuvarli) | Birim: bayt */
 #define FRAME_COUNT       3u           /* Gorevi: VDMA halka tampon sayisi | Birim: adet | Bagimlilik: cam/zc_src_hdmi.c */
 #define FRAME_ADDR(i)     (FRAME_BASE + (uint32_t)(i) * FRAME_BYTES) /* Gorevi: i. kare adresi */
 #define CACHE_LINE_BYTES  32u          /* Gorevi: Cortex-A9 L1/L2 cache satiri | Birim: bayt | Bagimlilik: mem/zc_cache.c */
