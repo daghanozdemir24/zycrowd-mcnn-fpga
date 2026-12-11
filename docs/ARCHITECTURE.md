@@ -240,7 +240,7 @@ zc_ps_app/
 ```
 
 - **Katmanlar (yukarıdan aşağıya):** `main.c` → `cam/`, `post/`, `util/` → `zc_contract/layer_scheduler.c` + `sched/zc_backend_pl.c` → `storage/`, `mem/`, `hal/` → BSP (standalone `xil_cache`, `xtime_l`, `xscugic`; `xilffs`; HLS'in ürettiği `xconv_engine` sürücüsü).
-- **Bellek haritası:** `MODEL_BASE 0x1800_0000` (256 KB), `FM_SLOT(i) = 0x1810_0000 + i·0x8_0000` (8 slot), `FRAME_BASE 0x1900_0000` (3 × 1 MB). Linker bölgesi `0x0010_0000–0x17FF_FFFF` ile çakışmaz (`_Static_assert` ile denetlenir); tüm tamponlar 64 B hizalı ve 32-bit adres alanında.
+- **Bellek haritası:** `MODEL_BASE 0x1800_0000` (256 KB), `FM_SLOT(i) = 0x1810_0000 + i·0x8_0000` (8 slot), `FRAME_BASE 0x1900_0000` (3 × 4 MB, v0.7.0'da 720p için büyütüldü). Linker bölgesi `0x0010_0000–0x17FF_FFFF` ile çakışmaz (`_Static_assert` ile denetlenir); tüm tamponlar 64 B hizalı ve 32-bit adres alanında.
 - **Sürücü (SDT):** `XConv_engine_LookupConfig(ZC_CONV_BASEADDR)` → `XConv_engine_CfgInitialize`. SDT akışında `DEVICE_ID` üretilmez; `ZC_CONV_BASEADDR`, `xparameters.h`'te `XPAR_CONV_ENGINE_0_BASEADDR` veya `XPAR_XCONV_ENGINE_0_BASEADDR`'dan seçilir, ikisi de yoksa derleme `#error` ile durur.
 - **Cache kuralı (tek karar: önbellekli DDR + açık bakım, `NORM_NONCACHE` yok):** HP portları cache-coherent değildir. (1) `MODEL_BASE` ve x8 için PL başlamadan önce `Xil_DCacheFlushRange`. (2) Çıkış slotu başlatmadan **önce** `Xil_DCacheInvalidateRange`, böylece kirli satır tahliyesi PL verisini ezemez. (3) `ap_done` sonrası PS okumadan önce aynı aralık tekrar invalidate edilir. Cortex-A9 cache satırı 32 bayttır (UG585); 64 B hizalama bunun katıdır. Fuse katmanı 30 haritayı PS'te yoğun okuduğu için önbelleği kapatmak performansı düşürürdü.
 - **SD yükleyici:** `f_mount("0:/")` → `f_open("0:/ZYCROWD/MODEL.BIN")` → `f_read` → `zc_model_validate` → flush. xilffs'in varsayılan 8.3 ad ayarı korunur.
@@ -414,3 +414,20 @@ Bu ortamda yapılan doğrulamalar (Xilinx araçları olmadan):
 - `conv_engine.cpp` + `tb_conv_engine.cpp` + `zc_contract`, `ap_int`'in küçük bir g++ taklidiyle derlenip `scripts/zc_sync.sh`'in hazırladığı iki sentetik vektörde koşturuldu: 12 PL katmanının tamamı golden ile bayt bayt aynı, fuse sayımı ±0,01 içinde (**PASS**). Gerçek Vitis HLS C-sim ve sentez Faz 3'te yapılacaktır.
 - `zc_ps_app/app/src/**/*.c`, BSP başlıklarının stub'larına karşı `gcc -Wall -Wextra -fsyntax-only` ile uyarısız derlendi. Gerçek BSP ile derleme Faz 5'te yapılacaktır.
 - Henüz araç üzerinde doğrulanmamış noktalar: `hls_config.cfg` anahtarlarının 2024.1 IDE'nin ürettiği biçimle aynılığı, `UserConfig.cmake` değişken adları, `create_ws.py` Vitis Python API çağrıları, `bd_zycrowd.tcl` otomasyon parametreleri ve HLS IP VLNV'si, `xparameters.h` makro adları.
+
+## 8. Faz 7 ve inceleme sonrası değişiklikler (v0.7.0)
+
+Bu bölüm dondurulmuş v0.0.1 mimarisinin üzerine yapılan değişiklikleri kaydeder; Bölüm 1–7 tarihsel kayıt olarak bırakılmıştır.
+
+| Konu | v0.0.1 | v0.7.0 | Neden |
+| :--- | :--- | :--- | :--- |
+| Fuse çıkışı | ReLU yok | Piksel başına ReLU; F tanımlayıcısında `ZC_FLAG_RELU`, `model.fuse_relu` (varsayılan açık) | Orijinal MCNN'de var; kartta negatif sayımları önler. Bayrak dosyada taşındığı için eski `model.bin` aynen çalışır |
+| HDMI girişi | 640×480, `kClkRange=5` | 1280×720@60, `kClkRange=2`, XDC 13,468 ns, orta 960×720 → 6×6 ortalama | Digilent `dgl_720p_cea` EDID'i kaynağa 720p'yi tercihli kip olarak ilan eder; 640×480 ayarı kilitlenmezdi |
+| HDMI okuma | Son tamamlanan kare, koruma yok | Okuma sırasında VDMA yazdığı tampona park edilir | Dönüşüm 1–2 kare süresini aşarsa yırtılma |
+| `FRAME_BYTES` | 1 MB | 4 MB | 720p kare 2,64 MB |
+| HDMI anahtarı | Vivado ortam değişkeni + UserConfig ayrı ayrı; `#ifdef` | Tek `make ... ZC_ENABLE_HDMI=1`; `#if`, varsayılan 0; kaynak=HDMI ama anahtar kapalıysa `#error` | `=0` yazmak HDMI'yi kapatmıyordu; iki taraf ayrışabiliyordu |
+| Temiz klon | Gömülü model yoksa derleme hatası | `create_ws.py` erken ve açıklayıcı hata verir | Yeni kullanıcı için anlaşılır akış |
+| INT8 doğruluk | Betik yok | `zc_quant/evaluate_int8.py`, `make eval-int8` | `PHASE1_2_RESULTS.md` sonucunun tekrar üretilebilmesi |
+| Kanıt | Elle kopyalanmış, kırpılmış raporlar | `run_hls.sh` adım log'ları, `make evidence` (tam raporlar + SHA-256 listesi) | Doğrulanabilirlik |
+| Doğrulama | `q_off` sınırı kontrol edilmiyordu | C ve Python doğrulayıcıları aynı kuralları uygular (bias/mq bloğu dahil) | Bozuk dosyada sınır dışı okuma |
+| HLS | `istr << 3` (TH = 8 varsayımı) | `istr << TH_LOG2` + `static_assert` | TH değişirse sessiz hata yerine derleme hatası |

@@ -6,6 +6,7 @@
 #include "xtimer_config.h"
 #include "zc_conv_drv.h"
 #include "zc_irq.h"
+#include "zc_prof.h"
 
 static XConv_engine g_cnn;               /* Gorevi: HLS surucu ornegi | Bagimlilik: xconv_engine.h */
 static int g_ready = 0;                  /* Gorevi: zc_conv_init basarili mi */
@@ -15,7 +16,7 @@ int zc_conv_init(void)
     XConv_engine_Config *cfg = XConv_engine_LookupConfig(ZC_CONV_BASEADDR);   /* SDT: BaseAddress */
     if (cfg == NULL) return -1;
     if (XConv_engine_CfgInitialize(&g_cnn, cfg) != XST_SUCCESS) return -2;
-    if ((Xil_In32(0xF8F00208U) & 1U) == 0U) Xil_Out32(0xF8F00208U, 1U);
+    zc_prof_timer_enable();                  /* zc_conv_wait zaman asimi global timer'a dayanir */
     g_ready = 1;
     return 0;
 }

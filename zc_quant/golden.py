@@ -17,7 +17,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 from . import fmt
-from .fmt import (FLAG_POOL, FLAG_PSONLY, FLAG_X8IN, LAYER_NAMES, ZC_FM_SLOT_BYTES, ZC_FM_SLOTS,
+from .fmt import (FLAG_POOL, FLAG_PSONLY, FLAG_RELU, FLAG_X8IN, LAYER_NAMES, ZC_FM_SLOT_BYTES, ZC_FM_SLOTS,
                   ZC_FUSE_CH, ZC_FUSE_W_LEN, ZC_TM, ZC_TN, ZC_X8_PAD, LayerDesc, ModelHeader)
 from .pack import from_nchw8c, make_x8, unpack_wbuf
 from .requant import requant, unpack_mq
@@ -47,10 +47,17 @@ def check_blob(blob: bytes) -> Tuple[ModelHeader, List[LayerDesc]]:
         raise ModelFormatError(f"CRC 0x{crc:08X} != 0x{h.crc32:08X}")
     descs = [LayerDesc.unpack(blob[h.desc_off + i * fmt.ZC_DESC_BYTES:]) for i in range(h.n_layers)]
     for i, d in enumerate(descs):
+        pl = i < fmt.ZC_N_PL_LAYERS
         if d.index != i or d.w_off % fmt.ZC_ALIGN or d.q_off % fmt.ZC_ALIGN:
             raise ModelFormatError(f"tanimlayici {i} hizalama/indeks hatasi")
-        if i < fmt.ZC_N_PL_LAYERS and (d.flags & FLAG_PSONLY or d.h % 2 or d.w > fmt.ZC_MAX_W):
+        if d.w_off + d.w_bytes > end or d.q_off + (d.cout_pad * 8 if pl else 4) > end:
+            raise ModelFormatError(f"tanimlayici {i} agirlik/bias blogu dosya disina tasiyor")
+        if pl and (d.flags & FLAG_PSONLY or d.cin_pad % ZC_TN or d.cout_pad % ZC_TM or d.h % 2
+                   or d.w > fmt.ZC_MAX_W or d.k > fmt.ZC_MAX_K
+                   or d.in_slot >= fmt.ZC_FM_SLOTS or d.out_slot >= fmt.ZC_FM_SLOTS):
             raise ModelFormatError(f"tanimlayici {i} PL kurallarina uymuyor")
+        if not pl and not d.flags & FLAG_PSONLY:
+            raise ModelFormatError(f"tanimlayici {i} PS katmani olmali")
     return h, descs
 
 
@@ -137,6 +144,8 @@ class GoldenModel:
             chans.append(hwc[:, :, :need])
         q = np.concatenate(chans, axis=2).astype(np.float32)   # [h, w, 30]
         D = (q @ w_eff.astype(np.float32) + np.float32(bias)).astype(np.float32)
+        if d.flags & FLAG_RELU:                 # Gorevi: orijinal MCNN gibi piksel basina ReLU (negatif sayim olmaz)
+            D = np.maximum(D, np.float32(0.0))
         count = float(D.sum(dtype=np.float64)) / float(self.hdr.density_scale)
         return D, count
 

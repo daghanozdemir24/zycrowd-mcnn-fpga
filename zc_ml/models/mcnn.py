@@ -29,8 +29,9 @@ class ConvBlock(nn.Module):
 class MCNN(nn.Module):
     """Uc sutunlu MCNN; giris [B,1,H,W] (piksel/255), cikis [B,1,H/4,W/4] (yogunluk*DENSITY_SCALE)."""
 
-    def __init__(self, variant: str = "mcnn"):
+    def __init__(self, variant: str = "mcnn", fuse_relu: bool = True):
         super().__init__()
+        self.fuse_relu = fuse_relu                                       # Gorevi: fuse ciktisina ReLU (orijinal MCNN) | Bagimlilik: ZC_FLAG_RELU
         self.specs: List[LayerSpec] = layer_specs(variant)              # Gorevi: katman tablosu
         self.blocks = nn.ModuleDict({s.name: ConvBlock(s) for s in self.specs if s.column != COL_FUSE})
         self.fuse = nn.Conv2d(FUSE_CH, 1, 1, bias=True)                  # Gorevi: 1x1 birlestirme (PS'te float)
@@ -38,6 +39,10 @@ class MCNN(nn.Module):
         for s in self.specs:
             if s.column != COL_FUSE:
                 self.columns.setdefault(s.column, []).append(s.name)
+
+        if self.fuse_relu:
+            nn.init.normal_(self.fuse.weight, mean=0.01, std=0.01)
+            nn.init.constant_(self.fuse.bias, 0.1)
 
     def column_outputs(self, x: torch.Tensor) -> List[torch.Tensor]:
         """Gorevi: L4, M4, S4 cikislarini dondurur (kalibrasyon ve fuse icin)."""
@@ -50,7 +55,8 @@ class MCNN(nn.Module):
         return outs
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.fuse(torch.cat(self.column_outputs(x), dim=1))
+        y = self.fuse(torch.cat(self.column_outputs(x), dim=1))
+        return torch.relu(y) if self.fuse_relu else y
 
     def export_state(self) -> Dict[str, "np.ndarray"]:
         """Gorevi: calibrate.build_qparams'in bekledigi anahtarlarla numpy state ({ad}.weight, fuse.weight)."""

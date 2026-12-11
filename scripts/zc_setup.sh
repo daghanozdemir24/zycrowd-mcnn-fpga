@@ -23,7 +23,7 @@ pip install "torch==${TORCH_VER}" "torchvision==${TV_VER}" --index-url "$TORCH_I
 pip install -r requirements.txt
 pip install -e .
 python -c "import torch; print('[zc_setup] torch', torch.__version__, 'cuda', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '-')"
-python -m pytest -q zc_verify/tests || echo "[zc_setup] UYARI: testlerden biri basarisiz"
+env -u PYTHONPATH python -m pytest -p no:launch_testing -q zc_verify/tests || echo "[zc_setup] UYARI: testlerden biri basarisiz"
 
 if [[ -d "$BOARDS_DIR/new/board_files" ]]; then
   mkdir -p "$(dirname "$VIVADO_INIT")"

@@ -121,3 +121,53 @@ def test_copied_constants(rel, name, expected):
     assert m, f"{name} {rel} icinde yok"
     v = m[1]
     assert (getattr(fmt, v) if v.startswith("ZC_") else int(v.rstrip("u"), 0)) == expected
+
+
+
+@pytest.mark.parametrize("case,expected", [
+    ("q_end", -5),      # q blogu dosya sonunda baslar -> 8*cout_pad bayt disarida (ZC_ERR_LAYOUT)
+    ("q_wrap", -5),     # q_off = 0xFFFFFFC0: 'q_off + 64' uint32'de 0'a tasardi
+    ("w_wrap", -5),     # w_off = 0xFFFFFFC0: ayni tasma agirlik blogunda
+    ("blob_wrap", -1),  # blob_bytes buyuk: 'blob_off + blob_bytes' tasip CRC sinir disini okurdu (ZC_ERR_SIZE)
+])
+def test_out_of_file_blocks_rejected(gcc, tmp_path, random_model, case, expected):
+    """Dosya disina tasan (veya uint32'de tasan) ofsetler hem Python hem C dogrulayicisinda reddedilir."""
+    import zlib
+    from zc_quant.fmt import LayerDesc, ModelHeader
+    from zc_quant.golden import ModelFormatError, check_blob
+    path, _, _ = random_model
+    blob = bytearray(path.read_bytes())
+    h = ModelHeader.unpack(bytes(blob))
+    if case == "blob_wrap":
+        h.blob_bytes = (1 << 32) - h.blob_off               # 64'un kati, end = 0'a tasar
+    else:
+        o = fmt.ZC_DESC_OFF + 3 * fmt.ZC_DESC_BYTES          # L4
+        d = LayerDesc.unpack(bytes(blob[o:o + fmt.ZC_DESC_BYTES]))
+        if case == "q_end":
+            d.q_off = h.blob_off + h.blob_bytes
+        elif case == "q_wrap":
+            d.q_off = 0xFFFFFFC0
+        else:
+            d.w_off = 0xFFFFFFC0
+        blob[o:o + fmt.ZC_DESC_BYTES] = d.pack()
+        h.crc32 = zlib.crc32(bytes(blob[fmt.ZC_DESC_OFF:h.blob_off + h.blob_bytes])) & 0xFFFFFFFF
+    blob[0:fmt.ZC_HDR_BYTES] = h.pack()
+    bad = tmp_path / "bad.bin"
+    bad.write_bytes(bytes(blob))
+    with pytest.raises(ModelFormatError):
+        check_blob(bytes(blob))
+    harness = tmp_path / "v.c"
+    harness.write_text(r'''
+#include <stdio.h>
+#include "layer_scheduler.h"
+int main(int argc, char **argv) {
+  static uint8_t buf[ZC_MODEL_MAX_BYTES] __attribute__((aligned(64)));
+  FILE *f = fopen(argv[1], "rb"); size_t n = fread(buf, 1, sizeof buf, f); fclose(f);
+  printf("%d\n", zc_model_validate(buf, (uint32_t)n)); return 0; }''')
+    exe = tmp_path / "v"
+    subprocess.run([gcc, "-std=c11", "-fsanitize=address", f"-I{CONTRACT_INC}", str(harness),
+                    str(CONTRACT_SRC / "layer_scheduler.c"), str(CONTRACT_SRC / "zc_crc32.c"), "-o", str(exe)],
+                   check=True)
+    out = subprocess.run([str(exe), str(bad)], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-400:]          # ASan: sinir disi okuma yok
+    assert int(out.stdout) == expected

@@ -98,7 +98,8 @@ def collect_activations(
     }
 
 
-def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant: str) -> Dict[str, np.ndarray]:
+def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant: str,
+                  fuse_relu: bool = True) -> Dict[str, np.ndarray]:
     """Gorevi: float agirliklar + aktivasyon yuzdelikleri -> qparams.npz sozlugu.
 
     state: {"L1.weight": [Cout,Cin,K,K], "L1.bias": [Cout], ..., "fuse.weight": [1,30,1,1], "fuse.bias": [1]}
@@ -124,6 +125,7 @@ def build_qparams(state: Dict[str, np.ndarray], act_p: Dict[str, float], variant
     for name, (a, b) in FUSE_COL_CH.items():
         w_eff[a:b] = wf[a:b] * float(out[f"{name}_s_out"])
     out["F_w"], out["F_b"] = w_eff, np.float32(state["fuse.bias"].reshape(-1)[0])
+    out["F_relu"] = np.bool_(fuse_relu)   # Gorevi: export.py F tanimlayicisina ZC_FLAG_RELU koyar mi
     return out
 
 
@@ -140,7 +142,7 @@ def main(argv: List[str] | None = None) -> None:
 
     train_cfg = load_config(q["train_config"])
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = MCNN(q["variant"]).to(dev)
+    model = MCNN(q["variant"], train_cfg.model.fuse_relu).to(dev)
     ckpt = torch.load(q["float_ckpt"], map_location=dev)
     model.load_state_dict(ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt)
 
@@ -149,7 +151,7 @@ def main(argv: List[str] | None = None) -> None:
     pct = float(q.get("act_percentile", ACT_PERCENTILE))
 
     act_p = collect_activations(model, loader, n_calib, percentile=pct, seed=train_cfg.train.seed)
-    qparams = build_qparams(model.export_state(), act_p, q["variant"])
+    qparams = build_qparams(model.export_state(), act_p, q["variant"], train_cfg.model.fuse_relu)
 
     out_path = Path(q["qparams_out"])
     out_path.parent.mkdir(parents=True, exist_ok=True)

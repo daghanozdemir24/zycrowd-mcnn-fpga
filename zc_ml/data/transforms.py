@@ -1,8 +1,9 @@
 """zc_ml/data/transforms.py -- gri donusum ve olcekleme (kartla AYNI on isleme).
 
 Kural: Kartta (zc_ps_app cam/*) kullanilacak olcekleme yontemi ile burada egitimde kullanilan
-ayni olmalidir. Karar: OpenCV INTER_AREA (alan ortalamasi). Kart tarafi HDMI 640x480 -> 160x120
-icin 4x4 blok ortalamasi kullanir; 4'un tam kati oranlarda INTER_AREA ile esdegerdir.
+ayni olmalidir. Karar: OpenCV INTER_AREA (alan ortalamasi). Kart tarafi HDMI 1280x720 karesinin
+ortadaki 960x720 (4:3) bolgesini 6x6 blok ortalamasiyla 160x120'ye indirir; tam kat oranlarda
+INTER_AREA ile esdegerdir.
 Gri formul: OpenCV BGR2GRAY (0.299 R + 0.587 G + 0.114 B); kart: zc_src_hdmi.c ZC_GRAY_* katsayilari.
 """
 from __future__ import annotations

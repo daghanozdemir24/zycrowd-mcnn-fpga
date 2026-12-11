@@ -20,5 +20,5 @@ set_property -dict { PACKAGE_PIN G18 IOSTANDARD LVCMOS33 } [get_ports hdmi_in_dd
 set_property -dict { PACKAGE_PIN E18 IOSTANDARD LVCMOS33 } [get_ports {hdmi_in_hpd[0]}]
 set_property -dict { PACKAGE_PIN F17 IOSTANDARD LVCMOS33 } [get_ports {hdmi_out_en[0]}]
 
-## TMDS piksel saati (kClkRange=5 -> CLKIN1_PERIOD=30 ns, 640x480@60Hz=25.175 MHz)
-create_clock -period 30.000 -name hdmi_in_clk [get_ports hdmi_in_clk_p]
+## TMDS piksel saati: 1280x720@60 = 74,25 MHz -> 13,468 ns (bd_zycrowd.tcl kClkRange=2, EDID dgl_720p_cea)
+create_clock -period 13.468 -name hdmi_in_clk [get_ports hdmi_in_clk_p]

@@ -38,7 +38,7 @@ def main(argv=None) -> None:
     set_seed(cfg.train.seed)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loaders = make_loaders(cfg)
-    model = MCNN(cfg.model.variant).to(dev)
+    model = MCNN(cfg.model.variant, cfg.model.fuse_relu).to(dev)
     print(f"[zc_ml.train] {cfg.model.variant}: {count_params(model)} parametre, cihaz={dev}")
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.train.lr, weight_decay=cfg.train.weight_decay)
     scaler = torch.amp.GradScaler("cuda", enabled=cfg.train.amp and dev.type == "cuda")

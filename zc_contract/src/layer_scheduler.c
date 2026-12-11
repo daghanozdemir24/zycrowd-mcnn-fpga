@@ -19,21 +19,26 @@ int zc_model_validate(const uint8_t *blob, uint32_t len)
     uint32_t end;   /* Gorevi: CRC araliginin sonu (blob_off + blob_bytes) | Birim: bayt */
     uint32_t crc;   /* Gorevi: hesaplanan CRC32 | Birim: uint32 */
     uint32_t i;     /* Gorevi: katman sayaci | Birim: adet */
+    uint32_t q_bytes; /* Gorevi: tanimlayicinin bias/mq blogu boyu | Birim: bayt */
 
     if (len < ZC_BLOB_OFF || len > ZC_MODEL_MAX_BYTES) return ZC_ERR_SIZE;
     if (h->magic != ZC_MAGIC) return ZC_ERR_MAGIC;
     if (h->version != ZC_FORMAT_VERSION) return ZC_ERR_VERSION;
     if (h->n_layers != ZC_N_LAYERS || h->desc_off != ZC_DESC_OFF || h->blob_off != ZC_BLOB_OFF ||
         h->tn != ZC_TN || h->tm != ZC_TM || (h->blob_bytes % ZC_ALIGN) != 0u) return ZC_ERR_LAYOUT;
+    if (h->blob_bytes > len - h->blob_off) return ZC_ERR_SIZE;   /* toplama yerine: buyuk blob_bytes end'i tasirip CRC'yi sinir disina okutamaz */
     end = h->blob_off + h->blob_bytes;
-    if (end > len) return ZC_ERR_SIZE;
     crc = zc_crc32(0u, blob + h->desc_off, end - h->desc_off);
     if (crc != h->crc32) return ZC_ERR_CRC;
     for (i = 0; i < ZC_N_LAYERS; i++) {
         const zc_layer_desc_t *d = zc_model_desc(blob, i);   /* Gorevi: kontrol edilen tanimlayici */
         if (d->index != i) return ZC_ERR_LAYOUT;
         if ((d->w_off % ZC_ALIGN) || (d->q_off % ZC_ALIGN)) return ZC_ERR_LAYOUT;
-        if (d->w_off + d->w_bytes > end) return ZC_ERR_LAYOUT;
+        /* Bloklar dosya icinde kalmali. 'off + boyut > end' yerine cikarma: dosyadan gelen buyuk bir
+         * ofset uint32_t'de tasip kontrolu atlatamaz. q blogu: PL cout_pad x (int32 + uint32), F tek float. */
+        q_bytes = (i < ZC_N_PL_LAYERS) ? (uint32_t)d->cout_pad * 8u : 4u;
+        if (d->w_bytes > end || d->w_off > end - d->w_bytes) return ZC_ERR_LAYOUT;
+        if (q_bytes > end || d->q_off > end - q_bytes) return ZC_ERR_LAYOUT;
         if (i < ZC_N_PL_LAYERS) {
             if ((d->flags & ZC_FLAG_PSONLY) || (d->cin_pad % ZC_TN) || (d->cout_pad % ZC_TM)) return ZC_ERR_LAYOUT;
             if (d->w > ZC_MAX_W || d->k > ZC_MAX_K || (d->h & 1u)) return ZC_ERR_LAYOUT;

@@ -348,7 +348,7 @@ G_PAD: for (ap_uint<4> g = 0; g < cout_g; g++) {
         g_out_off += out_plane;
     }
 
-    const ap_uint<12> th_istr = (ap_uint<12>)istr << 3;
+    const ap_uint<12> th_istr = (ap_uint<12>)istr << TH_LOG2;   // = TH * in_stride (conv_engine.h static_assert)
     ap_uint<19> r0_off = 0;
 TILE: for (ap_uint<8> r0 = 0; r0 < H; r0 += TH) {
 #pragma HLS LOOP_TRIPCOUNT min=4 max=15
