@@ -32,6 +32,9 @@ typedef ap_uint<40> rqp_t;    /* Gorevi: 24x15 carpim + yuvarlama terimi | Birim
 #define TN          ZC_TN                       /* Gorevi: giris kanal paralelligi | Birim: kanal | Bagimlilik: model_format.h ZC_TN */
 #define TM          ZC_TM                       /* Gorevi: cikis kanal paralelligi (lane) | Birim: kanal | Bagimlilik: ZC_TM */
 #define TH          8                           /* Gorevi: doseme basina cikis satiri (cift: pool) | Birim: satir | Bagimlilik: - */
+#define TH_LOG2     3                           /* Gorevi: log2(TH); doseme ofseti kaydirmayla hesaplanir | Birim: bit */
+static_assert((1 << TH_LOG2) == TH, "TH 2'nin kuvveti olmali ve TH_LOG2 ile uyusmali");
+static_assert((TH % 2) == 0, "TH cift olmali (2x2 pool satir ciftleri)");
 #define MAX_W       ZC_MAX_W                    /* Gorevi: en genis katman (L1/M1/S1 = 160) | Birim: piksel | Bagimlilik: ZC_MAX_W */
 #define MAX_K       ZC_MAX_K                    /* Gorevi: en buyuk cekirdek | Birim: piksel | Bagimlilik: ZC_MAX_K */
 #define MAX_PAD     ZC_X8_PAD                   /* Gorevi: en buyuk dolgu (9//2) | Birim: piksel | Bagimlilik: ZC_X8_PAD */

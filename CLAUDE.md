@@ -4,7 +4,7 @@ Bu repoda kod yazan veya değiştiren her asistan (Claude, Antigravity agent) a�
 
 ## Donanım sınırları (ZYBO rev. B, xc7z010clg400-1)
 
-- PL: 80 DSP48E1, 240 KB BRAM (60 × BRAM36), ~17.600 LUT, 35.200 FF. Tasarım bütçesi: **DSP ≤ 76, BRAM36 ≤ 36–40, LUT ≤ 11.000**.
+- PL: 80 DSP48E1, 240 KB BRAM (60 × BRAM36), ~17.600 LUT, 35.200 FF. Tasarım bütçesi: **DSP: HLS tahmini ≤ 76 (ölçülen 74); Vivado yerleşimi küçük çarpımları DSP'ye taşıyabildiği için implementasyon sonrası 80/80 görülebilir, zamanlama kapandığı sürece kabul. BRAM36 ≤ 36–40, LUT ≤ 11.000**.
 - PS: 2 × Cortex-A9 @ 650 MHz, 512 MB DDR3 @ 525 MHz. FCLK_CLK0 = 100 MHz (hedef 125 MHz). 150 MHz hedeflenmez.
 - DSP48E1'de INT8 çift paketleme yoktur: 1 DSP = 1 MAC/çevrim. MAC dizisi 8×8 = 64 DSP, requant 8 DSP.
 - Tüm AXI adresleri 32 bittir (`syn.interface.m_axi_addr64=false`). HP portları cache-coherent değildir.

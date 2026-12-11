@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zycrowd"
-version = "0.0.1"
+version = "0.7.0"
 description = "ZyCrowd: ZYBO Zynq-7010 uzerinde INT8 MCNN kalabalik sayimi (Python tarafi)"
 requires-python = ">=3.10,<3.12"
 

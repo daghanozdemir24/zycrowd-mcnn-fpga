@@ -10,14 +10,18 @@ IP_REPO="$ROOT/build/hls/ip_repo"                       # Gorevi: Vivado ip_repo
 CFG="$HERE/hls_config.cfg"                              # Gorevi: HLS konfigurasyonu
 export ZC_TB_DATA="$HERE/tb/tb_data"                    # Gorevi: testbench veri klasoru | Bagimlilik: tb_conv_engine.cpp TB_DATA_ENV
 STEP="${1:-all}"                                        # Gorevi: calistirilacak adim
+LOGS="$WORK/logs"                                       # Gorevi: adim cikti kayitlari | Bagimlilik: scripts/zc_evidence.sh
 
 cd "$HERE"
-mkdir -p "$WORK" "$IP_REPO"
+mkdir -p "$WORK" "$IP_REPO" "$LOGS"
 [[ -f "$ZC_TB_DATA/model.bin" ]] || { echo "[run_hls] tb_data bos: once 'make sync'"; exit 1; }
 
-do_csim()    { vitis-run --mode hls --csim    --config "$CFG" --work_dir "$WORK"; }
-do_synth()   { v++ -c --mode hls              --config "$CFG" --work_dir "$WORK"; }
-do_cosim()   { vitis-run --mode hls --cosim   --config "$CFG" --work_dir "$WORK"; }
+# Her adimin tam ciktisi $LOGS/<adim>.log'a da yazilir (kanit icin: make evidence)
+run_logged() { local name="$1"; shift; "$@" 2>&1 | tee "$LOGS/$name.log"; return "${PIPESTATUS[0]}"; }
+do_csim()    { run_logged csim  vitis-run --mode hls --csim  --config "$CFG" --work_dir "$WORK"
+               grep -q -- "-> PASS" "$LOGS/csim.log" || { echo "[run_hls] C-sim PASS satiri yok"; exit 1; }; }
+do_synth()   { run_logged synth v++ -c --mode hls            --config "$CFG" --work_dir "$WORK"; }
+do_cosim()   { run_logged cosim vitis-run --mode hls --cosim --config "$CFG" --work_dir "$WORK"; }
 do_package() {
   vitis-run --mode hls --package --config "$CFG" --work_dir "$WORK"
   ZIP="$(find "$WORK" -name '*conv_engine*.zip' -newer "$CFG" | head -n1)"

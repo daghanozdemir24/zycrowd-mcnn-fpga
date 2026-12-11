@@ -12,12 +12,12 @@
 
 ## Executive Summary & Verified Results
 
-ZyCrowd implements a hardware-accelerated, INT8-quantized adaptation of the 12-layer Multi-Column CNN (MCNN) on the smallest Zynq-7000 device (`XC7Z010`: 17,600 LUTs, 60 BRAM36 tiles, 80 DSP48E1 slices). Every claim below links directly to raw tool reports or on-board captures under [`docs/evidence/`](docs/evidence/).
+ZyCrowd implements a hardware-accelerated, INT8-quantized adaptation of the Multi-Column CNN (MCNN) — 12 convolution layers on the PL plus a 1x1 fusion layer on the PS (13 layer descriptors in `model.bin`) — on the smallest Zynq-7000 device (`XC7Z010`: 17,600 LUTs, 60 BRAM36 tiles, 80 DSP48E1 slices). Every claim below links directly to raw tool reports or on-board captures under [`docs/evidence/`](docs/evidence/).
 
 | Metric | Target | Verified Measurement | Verification Evidence |
 | :--- | :--- | :--- | :--- |
 | **On-Board Throughput** | >= 10.0 FPS | **12.08 FPS** (`82.80 ms/frame`) | [UART Profiling Log](docs/evidence/uart_phase7_profiling.txt) |
-| **Hardware-Golden Match** | Bit-exact (`CRC32`) | **12 / 12 layers bit-exact** (HLS C-sim, Co-sim, Zybo PL) | [Pytest & Contract Suite](docs/evidence/pytest_results.txt) |
+| **Hardware-Golden Match** | Bit-exact (`CRC32`) | **12 / 12 layers bit-exact** (HLS C-sim, Co-sim, Zybo PL) | [Pytest & Contract Suite](docs/evidence/pytest_results.txt); full HLS C-sim/Co-sim logs are collected with `make evidence` |
 | **INT8 PTQ Accuracy (Part B)** | MAE <= 37.97 (<= 1.05x FP32) | **MAE 35.48 / MSE 56.89** (`160x120` FP32: 36.16 / 58.03) | [Phase 1-2 Results](docs/PHASE1_2_RESULTS.md) |
 | **Post-Route Timing (Phase 7)** | WNS/WHS/WPWS >= 0 @ 100 MHz | **WNS +0.870 ns / WHS +0.020 ns / WPWS +0.264 ns** (`0/27,902` failing) | [Vivado Timing Report](docs/evidence/vivado_phase7_timing.txt) |
 | **XC7Z010 Fabric (Phase 7)** | Fit in 17.6K LUT / 60 BRAM / 80 DSP | **44.38% LUT / 45.83% BRAM / 100% DSP** | [Vivado Utilization Report](docs/evidence/vivado_phase7_utilization.txt) |
@@ -39,7 +39,7 @@ While `desenzhou/ShanghaiTechDataset` provides the ShanghaiTech Part A/B ground-
 | Aspect | Original MCNN (Zhang et al., CVPR 2016) | ZyCrowd (`XC7Z010` Edge FPGA) |
 | :--- | :--- | :--- |
 | **Compute Platform** | Desktop GPU (FP32) | Zynq-7010 SoC FPGA (80 DSP48E1 @ 100 MHz + Cortex-A9) |
-| **Input Representation** | Full-resolution RGB (`1024x768`) | Grayscale `160x120` (4x4 downsampled from `640x480` HDMI) |
+| **Input Representation** | Full-resolution RGB (`1024x768`) | Grayscale `160x120` (6x6 block average of the centre `960x720` crop of `1280x720` HDMI) |
 | **Precision** | 32-bit Floating Point | **INT8 weights & activations** (`model.bin`: 146,240 B) |
 | **ShanghaiTech Part B MAE** | 26.4 (full-resolution FP32) | **35.48** (`160x120` INT8 PTQ; beats `160x120` FP32 at 36.16) |
 | **Real-Time Target** | Offline / GPU benchmark | **12.08 FPS** (`82.80 ms/frame`) standalone on ZYBO Rev. B |
@@ -52,9 +52,9 @@ While `desenzhou/ShanghaiTechDataset` provides the ShanghaiTech Part A/B ground-
 
 * **Programmable Logic (PL @ 100 MHz):**
   * **`conv_engine` (Vitis HLS IP):** Parametric INT8 tiled 2D convolution + ReLU + requantization + 2x2 max-pool engine with an 8x8 MAC array (`m_axi_gmem0` -> `HP0`, `m_axi_gmem1` -> `HP1`, 64-bit bursts). All primary compute and fetch loops synthesize at `II = 1` (`<= 7.300 ns`).
-  * **Phase 7 HDMI-In Pipeline:** `digilentinc.com:ip:dvi2rgb:2.0` (200 MHz `RefClk`, `kClkRange=5` for 640x480@60 Hz, `kDebug=false`) -> `v_vid_in_axi4s:5.0` -> `axi_vdma:6.3` (S2MM 3-frame ring buffer -> `HP2`).
+  * **Phase 7 HDMI-In Pipeline:** `digilentinc.com:ip:dvi2rgb:2.0` (200 MHz `RefClk`, `kClkRange=2` for 1280x720@60 Hz — the preferred mode of the bundled `dgl_720p_cea` EDID, `kDebug=false`) -> `v_vid_in_axi4s:5.0` -> `axi_vdma:6.3` (S2MM 3-frame ring buffer -> `HP2`).
   * **Interrupt Routing (`xlconcat_0` -> `IRQ_F2P`):** `In0` = `conv_engine_0/interrupt` (GIC ID 61), `In1` = `axi_vdma_0/s2mm_introut` (GIC ID 62).
-* **Processing System (PS, Cortex-A9 Bare-Metal, SDT + CMake):** Shared C layer scheduler (`zc_contract/src/layer_scheduler.c`), GIC IRQ dispatch (`ZC_USE_IRQ=1`), explicit L1/L2 cache control (`zc_cache.c`), 4x4 RGB-to-gray downsampling (`zc_src_hdmi.c`), and final 1x1 float density fusion (`zc_fuse.c`).
+* **Processing System (PS, Cortex-A9 Bare-Metal, SDT + CMake):** Shared C layer scheduler (`zc_contract/src/layer_scheduler.c`), GIC IRQ dispatch (`ZC_USE_IRQ=1`), explicit L1/L2 cache control (`zc_cache.c`), 720p centre-crop + 6x6 RGB-to-gray downsampling with the VDMA parked off the frame being read (`zc_src_hdmi.c`), and final 1x1 float density fusion with per-pixel ReLU (`zc_fuse.c`).
 
 ### DDR3 Physical Memory Map (`zc_memmap.h`)
 
@@ -65,7 +65,7 @@ Standalone MMU maps virtual addresses 1:1 to physical DDR3 so Cortex-A9 and PL H
 | **Application & Stack** | `0x0010_0000 - 0x17FF_FFFF` | 383 MB | Bare-metal ELF (`lscript.ld`), heap, stack |
 | **`MODEL_BASE`** | `0x1800_0000 - 0x1803_FFFF` | 256 KB | Packed `model.bin` (`146,240 B`, `v0x0100`, `CRC32=0x735E182E`) |
 | **`FM_SLOT(0..7)`** | `0x1810_0000 - 0x184F_FFFF` | 8 x 512 KB | Intermediate INT8 feature-map ping-pong slots |
-| **`FRAME_ADDR(0..2)`** | `0x1900_0000 - 0x192F_FFFF` | 3 x 1 MB | Phase 7 VDMA S2MM circular RGB buffers (`640x480x3`) |
+| **`FRAME_ADDR(0..2)`** | `0x1900_0000 - 0x19BF_FFFF` | 3 x 4 MB | Phase 7 VDMA S2MM circular RGB buffers (`1280x720x3`) |
 
 ---
 
@@ -125,36 +125,41 @@ Captured on ZYBO Rev. B with the Phase 7 HDMI/VDMA bitstream (`ZC_ENABLE_HDMI=1`
 ### Prerequisites (Ubuntu 22.04 LTS)
 
 * Vivado, Vitis HLS, and Vitis Unified IDE **2024.1**
-* Digilent board files (`~/vivado-boards`) and IP library (`~/vivado-library/ip/dvi2rgb`, with `kClkRange=5` enabled in `component.xml` for 640x480@60 Hz)
+* Digilent board files (`~/vivado-boards`) and IP library (`~/vivado-library/ip/dvi2rgb`; the default `kClkRange` options are sufficient for 720p, no `component.xml` patch needed)
 * Python 3.10 venv (`bash scripts/zc_setup.sh`) and dataset from [desenzhou/ShanghaiTechDataset](https://github.com/desenzhou/ShanghaiTechDataset) in `data/shanghaitech/` (only for re-running Phase 1-2)
 
 ### Build & Verification Matrix
 
 ```bash
-# 1) Software contract, requantization & golden tests (22 unit tests)
+# 1) Software contract, requantization, fuse-ReLU & golden tests
 env -u PYTHONPATH .venv/bin/pytest -p no:launch_testing zc_verify/tests -v
 
 # 2) HLS C-sim, synthesis & IP packaging -> build/hls/ip_repo/conv_engine
 source /home/$USER/Xilinx/Vitis/2024.1/settings64.sh
 make hls
 
-# 3) Vivado Block Design, Bitstream & XSA (Phase 7 with HDMI + VDMA)
-ZC_ENABLE_HDMI=1 vivado -mode batch -source zc_vivado_bd/tcl/build.tcl
+# 3) Model + vectors for the embedded build (a fresh clone has no generated/model_params.h)
+make export-random vectors sync          # or: make calib export eval-int8 vectors sync
 
-# 4) Vitis bare-metal workspace & JTAG deployment
-make vitis
+# 4) Vivado bitstream/XSA and Vitis workspace -- ONE switch drives both (default 0 = no HDMI)
+make vivado vitis ZC_ENABLE_HDMI=1       # add ZC_IMAGE_SOURCE=2 for the live HDMI source
+
+# 5) JTAG deployment
 stty -F /dev/ttyUSB1 115200 cs8 -cstopb -parenb raw -echo && cat /dev/ttyUSB1   # Terminal 2
 xsdb zc_ps_app/scripts/run_jtag.tcl                                             # Terminal 1
+
+# 6) Collect full, untrimmed evidence (HLS logs/reports, Vivado reports, pytest) into docs/evidence
+make evidence
 ```
 
 ### Compile-Time Runtime Flags (`zc_ps_app/app/UserConfig.cmake`)
 
 | Flag | Values | Behavior |
 | :--- | :---: | :--- |
-| `ZC_IMAGE_SOURCE` | `0` / `1` / `2` | `0`: SD Card `.PGM` / `1`: Built-in pattern / `2`: Live HDMI VDMA (`640x480 -> 160x120`) |
+| `ZC_IMAGE_SOURCE` | `0` / `1` / `2` | `0`: SD Card `.PGM` / `1`: Built-in pattern / `2`: Live HDMI VDMA (`1280x720` centre `960x720` -> `160x120`; needs `ZC_ENABLE_HDMI=1`, else the build stops with `#error`) |
 | `ZC_USE_EMBEDDED_MODEL` | `0` / `1` | `0`: Load `MODEL.BIN` from SD / `1`: Use compiled-in `model_params.h` |
 | `ZC_USE_IRQ` | `0` / `1` | `0`: Polling / `1`: GIC `IRQ_F2P[0]` interrupt-driven PL sync |
-| `ZC_ENABLE_HDMI` | `0` / `1` | Enables `xaxivdma` driver in `zc_src_hdmi.c` (requires Phase 7 XSA) |
+| `ZC_ENABLE_HDMI` | `0` / `1` | Enables `xaxivdma` driver in `zc_src_hdmi.c` (requires Phase 7 XSA). Set via `make ... ZC_ENABLE_HDMI=1` so Vivado and Vitis always agree |
 | `ZC_LOG_LAYER_CRC` | `0` / `1` | Prints per-layer `ZC_CRC` checksums over UART for `zc_verify.compare_dump` |
 
 ---
@@ -164,7 +169,8 @@ xsdb zc_ps_app/scripts/run_jtag.tcl                                             
 * [x] **Phases 0-4:** Tooling bring-up, ShanghaiTech Part B training, INT8 PTQ (`MAE 35.48`), HLS `conv_engine` C-sim & RTL Co-sim bit-exact verification.
 * [x] **Phases 5-6 (`v0.6.0`):** On-board ZYBO Rev. B bring-up, 12/12 layer bit-exact verification, GIC IRQ workflow, steady **12.08 FPS** (`82.80 ms/frame`).
 * [x] **Phase 7 (Hardware & Driver):** `dvi2rgb` + `v_vid_in_axi4s` + `AXI VDMA` (`WNS +0.870 ns`, `44.38% LUT`, `45.83% BRAM`), Vitis SDT BSP, `zc_src_hdmi.c` driver, and `12.08 FPS` regression test.
-* [ ] **Phase 7 Field Test (Pending HDMI Cable):** Live 640x480@60 Hz HDMI lock (`ZC_IMAGE_SOURCE=2`) and RGB byte-order check.
+* [ ] **Phase 7 Field Test (Pending HDMI Cable):** Live 1280x720@60 Hz HDMI lock (`ZC_IMAGE_SOURCE=2`), RGB byte-order check and FPS with the HDMI conversion included (figures above use the pattern source).
+* [ ] **Re-validate after review fixes:** the fusion layer now applies a per-pixel ReLU like the original MCNN (`model.fuse_relu`, `ZC_FLAG_RELU` on descriptor F), which removes negative counts. Retrain/recalibrate, then refresh MAE (`make eval eval-int8`) and the on-board numbers. Older `model.bin` files without the flag behave exactly as before.
 * [ ] **Standalone SD Deployment (Pending microSD Card):** `ZC_IMAGE_SOURCE=0` `.PGM` ingestion and standalone `BOOT.BIN` boot.
 
 ---

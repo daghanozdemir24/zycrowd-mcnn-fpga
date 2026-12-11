@@ -33,6 +33,12 @@
 #ifndef ZC_USE_IRQ
 #define ZC_USE_IRQ             0               /* Gorevi: 0 = yoklama (Faz 5), 1 = kesme (Faz 6) */
 #endif
+#ifndef ZC_ENABLE_HDMI
+#define ZC_ENABLE_HDMI         0               /* Gorevi: 1 = VDMA/HDMI surucusu derlenir (Faz 7 XSA) */
+#endif
+#if (ZC_IMAGE_SOURCE == ZC_SRC_HDMI) && !ZC_ENABLE_HDMI
+#error "ZC_IMAGE_SOURCE=2 (HDMI) icin ZC_ENABLE_HDMI=1 ve HDMI'li XSA gerekir"
+#endif
 #ifndef ZC_MAX_FRAMES
 #define ZC_MAX_FRAMES          0u              /* Gorevi: 0 = sonsuz dongu, N = N kare sonra dur | Birim: kare */
 #endif

@@ -7,7 +7,13 @@
 uint32_t zc_prof_us[ZC_PROF_SLOTS];        /* Gorevi: sureler | Birim: us */
 static uint64_t g_t0[ZC_PROF_SLOTS];       /* Gorevi: baslangic tikleri */
 
-uint64_t zc_prof_now(void) { if ((Xil_In32(0xF8F00208U) & 1U) == 0U) Xil_Out32(0xF8F00208U, 1U); XTime t; XTime_GetTime(&t); return (uint64_t)t; }
+void zc_prof_timer_enable(void)
+{
+    uint32_t c = Xil_In32(ZC_GTIMER_CTRL);
+    if ((c & ZC_GTIMER_CTRL_EN) == 0u) Xil_Out32(ZC_GTIMER_CTRL, c | ZC_GTIMER_CTRL_EN);
+}
+
+uint64_t zc_prof_now(void) { XTime t; zc_prof_timer_enable(); XTime_GetTime(&t); return (uint64_t)t; }
 
 uint32_t zc_prof_ticks_to_us(uint64_t ticks) { return (uint32_t)(ticks / (COUNTS_PER_SECOND / 1000000u)); }
 

@@ -35,7 +35,7 @@ def test_ptq_chain(tmp_path):
     qp = build_qparams(model.export_state(), act_p, "mcnn")
     layers = [QuantLayer(s.name, qp[f"{s.name}_wq"], qp[f"{s.name}_bias"], qp[f"{s.name}_m"], qp[f"{s.name}_sh"])
               for s in layer_specs("mcnn") if s.name != "F"]
-    blob = assemble(layers, QuantFuse(qp["F_w"], float(qp["F_b"])), layer_specs("mcnn"))
+    blob = assemble(layers, QuantFuse(qp["F_w"], float(qp["F_b"]), bool(qp["F_relu"])), layer_specs("mcnn"))
     gm = GoldenModel(blob)
     for g, ref in zip(grays, outs):
         c = gm.run(g)["count"]

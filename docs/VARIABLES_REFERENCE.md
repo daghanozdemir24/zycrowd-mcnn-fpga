@@ -1,4 +1,4 @@
-# ZyCrowd Değişken ve Sembol Sözlüğü (v0.0.1)
+# ZyCrowd Değişken ve Sembol Sözlüğü (v0.7.0)
 
 Proje genelindeki kritik sabitler, değişkenler ve veri yapıları. Aynı satırda birden fazla dosya geçiyorsa bu semboller **birebir aynı değerde** kalmak zorundadır. Python ↔ C eşitliği `zc_verify/tests/test_contract_layout.py` ile otomatik denetlenir. Bir değer değiştiğinde bu tablo, `model_format.h` ve `zc_quant/fmt.py` aynı commit'te güncellenir.
 
@@ -146,13 +146,18 @@ Proje genelindeki kritik sabitler, değişkenler ve veri yapıları. Aynı satı
 | `ZC_SD_MODEL_PATH`, `ZC_SD_IMG_FMT` | `zc_sd.h`, `zc_sync.sh` | `0:/ZYCROWD/MODEL.BIN`, `0:/ZYCROWD/IMG%04u.PGM` | SD kart düzeni (8.3 adlar) |
 | `zc_pl_ctx_t` | `zc_backend_pl.h` | struct (model, frame_id, use_irq, log_crc, last_error) | Scheduler backend durumu |
 | `zc_src_ops_t`, `ZC_SRC_SDFILE/PATTERN/HDMI` | `zc_src.h`, `main.c` | ops tablosu, `0/1/2` | Görüntü kaynağı seçimi |
-| `ZC_HDMI_W/H/BPP/DOWN` | `zc_src_hdmi.c` | `640`, `480`, `3`, `4` | Faz 7 HDMI karesi ve 4×4 blok ortalama |
+| `ZC_HDMI_W/H/BPP/DOWN` | `zc_src_hdmi.c` | `1280`, `720`, `3`, `6` | Faz 7 HDMI karesi (EDID `dgl_720p_cea` tercihli kipi) ve 6×6 blok ortalama |
+| `ZC_HDMI_CROP_W`, `ZC_HDMI_X0` | `zc_src_hdmi.c` | `960`, `160` | Ortadaki 4:3 bölge; en-boy oranı eğitimle aynı kalır |
+| `kClkRange`, `hdmi_in_clk` | `bd_zycrowd.tcl`, `zycrowd_hdmi.xdc` | `2`, `13.468 ns` | dvi2rgb MMCM aralığı (≥ 60 MHz) ve 74,25 MHz piksel saati kısıtı; EDID ile aynı kip |
+| `FRAME_BYTES` | `zc_memmap.h` | `0x00400000` | 1280×720×3 = 2,64 MB kare, 4 MB'a yuvarlı; 3 kare `0x1900_0000–0x19BF_FFFF` |
+| `ZC_GTIMER_BASE`, `ZC_GTIMER_CTRL`, `ZC_GTIMER_CTRL_EN`, `zc_prof_timer_enable()` | `zc_prof.h/.c`, `zc_conv_drv.c` | `0xF8F00200`, `0xF8F00208`, `0x1` | Cortex-A9 global timer; xiltimer açmadığı için tek yerden açılır |
 | `ZC_GRAY_R/G/B_Q8` / `GRAY_*_Q8` | `zc_src_hdmi.c`, `transforms.py` | `77`, `150`, `29` | Tamsayı gri formülü; eğitim ile kart aynı ön işleme |
 | `ZC_LOG_TAG_CRC/CNT/PROF` / `TAG_*` | `zc_log.h`, `compare_dump.py`, `bench_uart.py` | `ZC_CRC`, `ZC_CNT`, `ZC_PROF` | UART satır protokolü |
 | `zc_prof_us[]`, `ZC_PROF_FRAME` | `zc_prof.h/.c` | `uint32_t[14]`, `13` | Katman ve kare süreleri (µs) |
 | `ZC_IMAGE_SOURCE`, `ZC_USE_EMBEDDED_MODEL`, `ZC_LOG_LAYER_CRC`, `ZC_USE_IRQ`, `ZC_MAX_FRAMES`, `ZC_ENABLE_HDMI` | `main.c`, `UserConfig.cmake` | derleme bayrakları | Faz bazlı davranış (SD/desen/HDMI, gömülü model, CRC dökümü, kesme, kare sınırı) |
 | `USER_COMPILE_SOURCES`, `USER_INCLUDE_DIRECTORIES`, `USER_LINK_LIBRARIES`, `USER_LINKER_SCRIPT` | `UserConfig.cmake` | CMake değişkenleri | Ortak sözleşme kaynakları, -I yolları, `m`, `lscript.ld` |
 | `_STACK_SIZE`, `_HEAP_SIZE` | `lscript.ld` | `0x10000`, `0x100000` | Stack 64 KB, heap 1 MB |
+| `ZC_ENV_FLAGS`, `render_user_config()`, `check_inputs()` | `create_ws.py`, `Makefile` | `("ZC_ENABLE_HDMI", "ZC_IMAGE_SOURCE")` | Ortamdaki değer UserConfig'e yazılır (Vivado ile aynı anahtar); gömülü model yoksa erken hata |
 | `ZC_WS`, `ZC_XSA`, `ZC_PLATFORM`, `ZC_APP`, `ZC_DOMAIN`, `ZC_LIBS` | `create_ws.py` | `build/vitis_ws`, `build/vivado/zycrowd.xsa`, `zc_platform`, `zc_ps_app`, `standalone_ps7_cortexa9_0`, `["xilffs"]` | Vitis workspace üretimi |
 
 ## 9. Python eğitim ve doğrulama
@@ -161,7 +166,9 @@ Proje genelindeki kritik sabitler, değişkenler ve veri yapıları. Aynı satı
 | :--- | :--- | :--- | :--- |
 | `DataCfg`, `ModelCfg`, `TrainCfg`, `ZcConfig` | `zc_ml/config.py`, `configs/*.yaml` | dataclass | YAML konfigürasyonu; bilinmeyen anahtar hata verir |
 | `epochs`, `batch`, `lr`, `weight_decay`, `seed`, `amp` | `TrainCfg`, yaml `train` | `400`, `8`, `1e-4`, `1e-4`, `1234`, `true` | Eğitim hiperparametreleri (RTX 4050) |
-| `CKPT_NAME`, `LOG_NAME`, `REPORT_NAME` | `train.py`, `evaluate.py` | `mcnn_float.pt`, `train_log.csv`, `float_eval.csv` | Çıktı dosyaları |
+| `CKPT_NAME`, `LOG_NAME`, `REPORT_NAME` | `train.py`, `evaluate.py`, `evaluate_int8.py` | `mcnn_float.pt`, `train_log.csv`, `float_eval.csv`, `int8_eval.csv` | Çıktı dosyaları |
+| `fuse_relu` / `F_relu` / `QuantFuse.relu` | `ModelCfg`, yaml `model`, `calibrate.py`, `export.py` | `true` | Fuse çıktısına piksel başına ReLU (orijinal MCNN); export F tanımlayıcısına `ZC_FLAG_RELU` koyar, `zc_fuse.c` ve golden uygular. Eski npz'de anahtar yoksa `False` |
+| `EVIDENCE_DIR`, `LOGS` | `Makefile`, `scripts/zc_evidence.sh`, `run_hls.sh` | `docs/evidence`, `build/hls/zc_conv/logs` | `make evidence`: HLS log/rapor, Vivado raporları ve pytest çıktısı tam haliyle |
 | `UART_BAUD`, `DEFAULT_PORT` | `bench_uart.py` | `115200`, `/dev/ttyUSB1` | ZYBO UART1 (ttyUSB0 = JTAG kanalı) |
 | `EXPECTED_CYCLES_M` | `bench_uart.py` | dict (L1 0,69 … S4 0,06) | Analitik çevrim tahmini; ölçülen/beklenen > 1,3 ise döşeme yükü baskın |
 | `PGM_MAXVAL` | `vectors.py` | `255` | P5 PGM; `zc_src_sdfile.c` okur |

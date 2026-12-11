@@ -109,6 +109,7 @@ class DataCfg:
 @dataclass
 class ModelCfg:
     variant: Literal["mcnn", "mcnn_half"] = "mcnn"  # Gorevi: model varyanti | Bagimlilik: layer_specs()
+    fuse_relu: bool = True       # Gorevi: fuse ciktisina piksel basina ReLU (orijinal MCNN gibi; negatif sayimi onler) | Bagimlilik: F tanimlayicisi ZC_FLAG_RELU, post/zc_fuse.c
 
 
 @dataclass

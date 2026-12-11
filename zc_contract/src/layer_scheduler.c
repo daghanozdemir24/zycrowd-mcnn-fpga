@@ -34,6 +34,8 @@ int zc_model_validate(const uint8_t *blob, uint32_t len)
         if (d->index != i) return ZC_ERR_LAYOUT;
         if ((d->w_off % ZC_ALIGN) || (d->q_off % ZC_ALIGN)) return ZC_ERR_LAYOUT;
         if (d->w_off + d->w_bytes > end) return ZC_ERR_LAYOUT;
+        /* bias+mq blogu (PL: cout_pad x (int32 + uint32)) veya fuse bias (F: tek float) dosya icinde kalmali */
+        if (d->q_off + ((i < ZC_N_PL_LAYERS) ? (uint32_t)d->cout_pad * 8u : 4u) > end) return ZC_ERR_LAYOUT;
         if (i < ZC_N_PL_LAYERS) {
             if ((d->flags & ZC_FLAG_PSONLY) || (d->cin_pad % ZC_TN) || (d->cout_pad % ZC_TM)) return ZC_ERR_LAYOUT;
             if (d->w > ZC_MAX_W || d->k > ZC_MAX_K || (d->h & 1u)) return ZC_ERR_LAYOUT;

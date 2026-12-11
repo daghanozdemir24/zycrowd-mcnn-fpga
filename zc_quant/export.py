@@ -50,9 +50,11 @@ class QuantLayer:
 class QuantFuse:
     w_eff: np.ndarray       # Gorevi: float32 [30] = w_fuse[c] * s_out(sutun(c)) | Birim: float32
     bias: float             # Gorevi: fuse bias (yogunluk*DENSITY_SCALE biriminde) | Birim: float32
+    relu: bool = True       # Gorevi: fuse ciktisina piksel basina ReLU | Bagimlilik: F tanimlayicisi ZC_FLAG_RELU
 
 
-def build_descs(specs: List[LayerSpec], img_w: int = IMG_W, img_h: int = IMG_H) -> List[LayerDesc]:
+def build_descs(specs: List[LayerSpec], img_w: int = IMG_W, img_h: int = IMG_H,
+                fuse_relu: bool = True) -> List[LayerDesc]:
     """Gorevi: katman tablosundan ofsetsiz tanimlayicilari uretir (slot ve dolgu kurallari burada)."""
     out: List[LayerDesc] = []
     by_col = {}
@@ -60,7 +62,8 @@ def build_descs(specs: List[LayerSpec], img_w: int = IMG_W, img_h: int = IMG_H) 
         by_col.setdefault(s.column, []).append(s)
     for s in specs:
         if s.name == "F":
-            out.append(LayerDesc(column=fmt.COL_FUSE, index=s.index, k=1, flags=FLAG_PSONLY, kx_step=1, kx_taps=1,
+            out.append(LayerDesc(column=fmt.COL_FUSE, index=s.index, k=1,
+                                 flags=FLAG_PSONLY | (FLAG_RELU if fuse_relu else 0), kx_step=1, kx_taps=1,
                                  cin_pad=ZC_FUSE_W_LEN, cout_pad=1, w=img_w // 4, h=img_h // 4,
                                  s_out=1.0 / fmt.ZC_DENSITY_SCALE))
             continue
@@ -90,7 +93,7 @@ def build_descs(specs: List[LayerSpec], img_w: int = IMG_W, img_h: int = IMG_H) 
 
 def assemble(layers: List[QuantLayer], fuse: QuantFuse, specs: List[LayerSpec]) -> bytes:
     """Gorevi: header + 13 tanimlayici + 64 B hizali blob birlestirir ve CRC32 yazar."""
-    descs = build_descs(specs)
+    descs = build_descs(specs, fuse_relu=fuse.relu)
     blob = bytearray(ZC_BLOB_OFF)
     for d, ql, s in zip(descs[:-1], layers, specs[:-1]):
         assert ql.name == s.name
@@ -172,12 +175,14 @@ def make_random_qmodel(variant: str = "mcnn", seed: int = 1,
 
 def load_qparams(path: Path, variant: str) -> Tuple[List[QuantLayer], QuantFuse]:
     """Gorevi: calibrate.py/qat.py'nin yazdigi qparams.npz'yi okur.
-    Anahtarlar: <ad>_wq, <ad>_bias, <ad>_m, <ad>_sh, <ad>_s_in, <ad>_s_out, F_w, F_b."""
+    Anahtarlar: <ad>_wq, <ad>_bias, <ad>_m, <ad>_sh, <ad>_s_in, <ad>_s_out, F_w, F_b, F_relu.
+    F_relu yoksa (eski npz, ReLU'suz egitilmis model) False kabul edilir; boylece eski davranis korunur."""
     z = np.load(path)
     layers = [QuantLayer(s.name, z[f"{s.name}_wq"], z[f"{s.name}_bias"], z[f"{s.name}_m"], z[f"{s.name}_sh"],
                          float(z[f"{s.name}_s_in"]), float(z[f"{s.name}_s_out"]))
               for s in layer_specs(variant) if s.name != "F"]
-    return layers, QuantFuse(z["F_w"].astype(np.float32), float(z["F_b"]))
+    relu = bool(z["F_relu"]) if "F_relu" in z.files else False
+    return layers, QuantFuse(z["F_w"].astype(np.float32), float(z["F_b"]), relu)
 
 
 def main(argv: Optional[List[str]] = None) -> None:

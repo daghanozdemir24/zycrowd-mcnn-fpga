@@ -1,15 +1,24 @@
 /* ============================================================================
  * zc_ps_app/app/src/cam/zc_src_hdmi.c -- FAZ 7: HDMI-in (dvi2rgb -> v_vid_in_axi4s -> AXI VDMA S2MM -> DDR)
- * ZC_ENABLE_HDMI tanimli degilse kaynak "desteklenmiyor" doner (Faz 0-6 BSP'sinde VDMA yok).
+ * ZC_ENABLE_HDMI=0 ise (varsayilan) kaynak "desteklenmiyor" doner (Faz 0-6 BSP'sinde VDMA yok).
+ * Giris 1280x720@60: Digilent dgl_720p_cea EDID'inin tercih ettigi kip (kClkRange=2, 74,25 MHz).
+ * Ortadaki 960x720 (4:3) bolge 6x6 blok ortalamasiyla 160x120 griye indirilir; en-boy orani korunur.
+ * Okuma sirasinda VDMA o an yazdigi tampona park edilir; okunan kare yarim yazilmis olamaz.
  * ============================================================================ */
 #include "zc_src.h"
 #include "zc_memmap.h"
 
-#define ZC_HDMI_W       640u  /* Gorevi: giris video genisligi | Birim: piksel */
-#define ZC_HDMI_H       480u  /* Gorevi: giris video yuksekligi | Birim: piksel */
+#ifndef ZC_ENABLE_HDMI
+#define ZC_ENABLE_HDMI  0     /* Gorevi: 1 = VDMA surucusu derlenir (UserConfig.cmake / create_ws.py) */
+#endif
+
+#define ZC_HDMI_W       1280u /* Gorevi: giris video genisligi (720p) | Birim: piksel | Bagimlilik: bd_zycrowd.tcl kClkRange=2, EDID */
+#define ZC_HDMI_H       720u  /* Gorevi: giris video yuksekligi | Birim: piksel */
 #define ZC_HDMI_BPP     3u    /* Gorevi: VDMA bellek piksel boyutu (24-bit) | Birim: bayt */
 #define ZC_HDMI_STRIDE  (ZC_HDMI_W * ZC_HDMI_BPP) /* Gorevi: kare satir adimi | Birim: bayt */
-#define ZC_HDMI_DOWN    4u    /* Gorevi: blok ortalama orani (640x480 -> 160x120) */
+#define ZC_HDMI_DOWN    6u    /* Gorevi: blok ortalama orani (720 -> 120 satir) */
+#define ZC_HDMI_CROP_W  (ZC_IMG_W * ZC_HDMI_DOWN) /* Gorevi: kullanilan 4:3 bolge genisligi (960) | Birim: piksel */
+#define ZC_HDMI_X0      ((ZC_HDMI_W - ZC_HDMI_CROP_W) / 2u) /* Gorevi: kirpma sol kenari (160) | Birim: piksel */
 #define ZC_GRAY_R_Q8    77u   /* Gorevi: gri katsayi R (0.299*256) | Birim: Q8 */
 #define ZC_GRAY_G_Q8    150u  /* Gorevi: gri katsayi G (0.587*256) | Birim: Q8 */
 #define ZC_GRAY_B_Q8    29u   /* Gorevi: gri katsayi B (0.114*256) | Birim: Q8 */
@@ -18,9 +27,10 @@
 #define ZC_HDMI_B_OFS   1u    /* Gorevi: B bayt konumu */
 
 _Static_assert(ZC_HDMI_STRIDE * ZC_HDMI_H <= FRAME_BYTES, "HDMI karesi FRAME_BYTES'a sigmiyor");
-_Static_assert(ZC_HDMI_W / ZC_HDMI_DOWN == ZC_IMG_W && ZC_HDMI_H / ZC_HDMI_DOWN == ZC_IMG_H, "olcek orani");
+_Static_assert(ZC_HDMI_H / ZC_HDMI_DOWN == ZC_IMG_H && ZC_HDMI_H % ZC_HDMI_DOWN == 0u, "dikey olcek orani");
+_Static_assert(ZC_HDMI_CROP_W <= ZC_HDMI_W, "kirpma bolgesi kareden genis");
 
-#ifdef ZC_ENABLE_HDMI
+#if ZC_ENABLE_HDMI
 #include <string.h>
 #include "xparameters.h"
 #include "xaxivdma.h"
@@ -121,7 +131,7 @@ static int hdmi_init(void)
         usleep(100000u);
     }
 
-    xil_printf("ZC_HDMI err: timeout (640x480 HDMI sinyali yok, sr=0x%08x)\r\n",
+    xil_printf("ZC_HDMI err: timeout (1280x720@60 HDMI sinyali yok, sr=0x%08x)\r\n",
                (unsigned int)XAxiVdma_GetStatus(&g_vdma, XAXIVDMA_WRITE));
     XAxiVdma_DmaStop(&g_vdma, XAXIVDMA_WRITE);
     return -1;
@@ -142,8 +152,11 @@ static int hdmi_grab(uint8_t *gray, uint32_t *frame_id)
     if (cur < 0 || (uint32_t)cur >= FRAME_COUNT) {
         cur = 0;
     }
-    /* VDMA su an 'cur' tamponuna yaziyor; en son tamamlanan kare (cur - 1) mod FRAME_COUNT */
+    /* VDMA su an 'cur' tamponuna yaziyor; en son tamamlanan kare (cur - 1) mod FRAME_COUNT.
+     * VDMA'yi 'cur'a park et: o kareyi bitirince ayni tampona yazmaya devam eder, 'idx'e dokunmaz.
+     * Park edilmezse donusum 1-2 kare suresinden uzun surdugunde VDMA 'idx'in uzerine yazabilir. */
     idx = ((uint32_t)cur + FRAME_COUNT - 1u) % FRAME_COUNT;
+    (void)XAxiVdma_StartParking(&g_vdma, cur, XAXIVDMA_WRITE);
     src = (const uint8_t *)(UINTPTR)FRAME_ADDR(idx);
 
     zc_cache_invalidate(FRAME_ADDR(idx), ZC_HDMI_STRIDE * ZC_HDMI_H); /* PL (VDMA) yazdi */
@@ -153,7 +166,7 @@ static int hdmi_grab(uint8_t *gray, uint32_t *frame_id)
             for (j = 0u; j < ZC_HDMI_DOWN; j++) {
                 for (i = 0u; i < ZC_HDMI_DOWN; i++) {
                     const uint8_t *p = src + (y * ZC_HDMI_DOWN + j) * ZC_HDMI_STRIDE
-                                           + (x * ZC_HDMI_DOWN + i) * ZC_HDMI_BPP;
+                                           + (ZC_HDMI_X0 + x * ZC_HDMI_DOWN + i) * ZC_HDMI_BPP;
                     acc += (ZC_GRAY_R_Q8 * p[ZC_HDMI_R_OFS]
                           + ZC_GRAY_G_Q8 * p[ZC_HDMI_G_OFS]
                           + ZC_GRAY_B_Q8 * p[ZC_HDMI_B_OFS]) >> 8;
@@ -162,6 +175,7 @@ static int hdmi_grab(uint8_t *gray, uint32_t *frame_id)
             gray[y * ZC_IMG_W + x] = (uint8_t)(acc / (ZC_HDMI_DOWN * ZC_HDMI_DOWN));
         }
     }
+    XAxiVdma_StopParking(&g_vdma, XAXIVDMA_WRITE);   /* dairesel yazmaya don */
     *frame_id = g_frame++;
     return 0;
 }

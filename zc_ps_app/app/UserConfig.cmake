@@ -29,6 +29,8 @@ set(USER_INCLUDE_DIRECTORIES
 
 # Gorevi: -D derleme bayraklari | Bagimlilik: src/main.c varsayilanlari
 #   ZC_IMAGE_SOURCE: 0 = SD PGM, 1 = desen, 2 = HDMI (Faz 7, ZC_ENABLE_HDMI gerekir)
+#   ZC_ENABLE_HDMI: 1 = VDMA surucusu derlenir (HDMI'li XSA gerekir). create_ws.py bu degeri ve
+#   ZC_IMAGE_SOURCE'u ortamdan (Makefile) gelirse ezer; Vivado da ayni ortam degiskenini okur.
 #   ZC_USE_EMBEDDED_MODEL: 1 = generated/model_params.h (SD'siz ilk test)
 #   ZC_LOG_LAYER_CRC: 1 = Faz 5 bit-exact dokumu ; ZC_USE_IRQ: 1 = Faz 6 kesme
 set(USER_COMPILE_DEFINITIONS
@@ -36,7 +38,7 @@ set(USER_COMPILE_DEFINITIONS
     "ZC_USE_EMBEDDED_MODEL=1"
     "ZC_LOG_LAYER_CRC=0"
     "ZC_USE_IRQ=1"
-    "ZC_ENABLE_HDMI=1"
+    "ZC_ENABLE_HDMI=0"
     "ZC_MAX_FRAMES=0"
 )
 

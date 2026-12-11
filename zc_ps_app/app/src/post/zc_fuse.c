@@ -11,6 +11,7 @@ float zc_fuse_run(const uint8_t *model, const zc_layer_desc_t *F, const uint32_t
     const uint32_t need[3] = {ZC_FUSE_N_L, ZC_FUSE_N_M, ZC_FUSE_N_S};
     const zc_layer_desc_t *src[3] = {zc_model_desc(model, ZC_L4), zc_model_desc(model, ZC_M4), zc_model_desc(model, ZC_S4)};
     const zc_model_header_t *h = (const zc_model_header_t *)model;
+    const int relu = (F->flags & ZC_FLAG_RELU) != 0;        /* Gorevi: piksel basina ReLU (orijinal MCNN); eski model.bin'de 0 */
     double sum = 0.0;                                       /* Gorevi: harita toplami | Birim: yogunluk*scale */
     uint32_t x, y, s, ch;
     for (y = 0; y < F->h; y++)
@@ -26,6 +27,7 @@ float zc_fuse_run(const uint8_t *model, const zc_layer_desc_t *F, const uint32_t
                     acc += w[c] * (float)q;
                 }
             }
+            if (relu && acc < 0.0f) acc = 0.0f;             /* negatif yogunluk sayimi asagi cekmesin */
             if (dmap) dmap[y * F->w + x] = acc;
             sum += acc;
         }

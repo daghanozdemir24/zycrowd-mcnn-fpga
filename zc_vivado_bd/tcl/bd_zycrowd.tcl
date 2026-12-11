@@ -62,13 +62,15 @@ proc zc_create_bd {bd_name {enable_hdmi 0}} {
         set const0 [create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant:1.1 const_0]
         set_property -dict [list CONFIG.CONST_WIDTH {1} CONFIG.CONST_VAL {0}] $const0
 
-        # Digilent dvi2rgb (640x480@60Hz -> kClkRange=5, kDebug=false)
+        # Digilent dvi2rgb: EDID (dgl_720p_cea) kaynaga tercihli kip olarak 1280x720@60 (74,25 MHz) ilan eder.
+        # kClkRange=2 -> MMCM >=60 MHz piksel saati icin ayarlanir (CLKIN1_PERIOD = 2*6 = 12 ns).
+        # EDID ile kClkRange ve zycrowd_hdmi.xdc saati AYNI kipi gostermeli; aksi halde PLL kilitlenmez.
         set dvi [create_bd_cell -type ip -vlnv digilentinc.com:ip:dvi2rgb:2.0 dvi2rgb_0]
         set_property -dict [list \
             CONFIG.kEmulateDDC    {true} \
             CONFIG.kRstActiveHigh {false} \
             CONFIG.kAddBUFG       {true} \
-            CONFIG.kClkRange      {5} \
+            CONFIG.kClkRange      {2} \
             CONFIG.kEdidFileName  {dgl_720p_cea.data} \
             CONFIG.kDebug         {false} ] $dvi
 
