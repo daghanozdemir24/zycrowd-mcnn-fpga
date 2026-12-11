@@ -1,0 +1,120 @@
+
+****** vitis-run v2024.1 (64-bit)
+  **** SW Build 5074859 on 2024-05-20-23:21:20
+  **** Start of session at: Fri Dec 11 15:50:17 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+
+Running Dispatch Server on port: 34331
+INFO: [vitis-run 60-1548] Creating build summary session with primary output /home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv/zc_conv.hlsrun_csim_summary, at Fri Dec 11 15:50:19 2026
+INFO: [vitis-run 82-31] Launching vitis_hls: vitis_hls -nolog -run csim -work_dir /home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv -config /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg -cmdlineconfig /home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv/hls/config.cmdline
+
+****** Vitis HLS - High-Level Synthesis from C, C++ and OpenCL v2024.1 (64-bit)
+  **** SW Build 5069499 on May 21 2024
+  **** IP Build 5075265 on Wed May 22 21:45:21 MDT 2024
+  **** SharedData Build 5076995 on Wed May 22 18:29:18 MDT 2024
+  **** Start of session at: Fri Dec 11 15:50:20 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source /home/maserati/Xilinx/Vitis_HLS/2024.1/scripts/vitis_hls/hls.tcl -notrace
+INFO: [HLS 200-10] For user 'maserati' on host 'maserati-ASUS-TUF-Gaming-F16-FX607VUR-FX607VU' (Linux_x86_64 version 6.8.0-149-generic) on Fri Dec 11 15:50:21 +03 2026
+INFO: [HLS 200-10] On os Ubuntu 22.04.5 LTS
+INFO: [HLS 200-10] In directory '/home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv'
+INFO: [HLS 200-2005] Using work_dir /home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv 
+INFO: [HLS 200-2006] Changing directory to /home/maserati/projects/zycrowd-mcnn-fpga/build/hls
+INFO: [HLS 200-1505] Using default flow_target 'vivado'
+Resolution: For help on HLS 200-1505 see docs.xilinx.com/access/sources/dita/topic?Doc_Version=2024.1%20English&url=ug1448-hls-guidance&resourceid=200-1505.html
+INFO: [HLS 200-1465] Applying ini 'syn.file=src/conv_engine.cpp' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(17)
+INFO: [HLS 200-10] Adding design file '/home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/src/conv_engine.cpp' to the project
+INFO: [HLS 200-1465] Applying ini 'syn.cflags=-I../zc_contract/include' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(18)
+INFO: [HLS 200-1465] Applying ini 'tb.file=tb/tb_conv_engine.cpp' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(22)
+INFO: [HLS 200-10] Adding test bench file '/home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/tb/tb_conv_engine.cpp' to the project
+INFO: [HLS 200-1465] Applying ini 'tb.file=../zc_contract/src/layer_scheduler.c' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(23)
+INFO: [HLS 200-10] Adding test bench file '/home/maserati/projects/zycrowd-mcnn-fpga/zc_contract/src/layer_scheduler.c' to the project
+INFO: [HLS 200-1465] Applying ini 'tb.file=../zc_contract/src/zc_crc32.c' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(24)
+INFO: [HLS 200-10] Adding test bench file '/home/maserati/projects/zycrowd-mcnn-fpga/zc_contract/src/zc_crc32.c' to the project
+INFO: [HLS 200-1465] Applying ini 'tb.cflags=-I../zc_contract/include -Isrc' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(25)
+INFO: [HLS 200-1465] Applying ini 'syn.top=conv_engine' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(16)
+INFO: [HLS 200-1465] Applying ini 'flow_target=vivado' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(8)
+INFO: [HLS 200-1505] Using flow_target 'vivado'
+Resolution: For help on HLS 200-1505 see docs.xilinx.com/access/sources/dita/topic?Doc_Version=2024.1%20English&url=ug1448-hls-guidance&resourceid=200-1505.html
+INFO: [HLS 200-1465] Applying ini 'part=xc7z010clg400-1' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(4)
+INFO: [HLS 200-1611] Setting target device to 'xc7z010-clg400-1'
+INFO: [HLS 200-1465] Applying ini 'clock=10ns' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(13)
+INFO: [SYN 201-201] Setting up clock 'default' with a period of 10ns.
+INFO: [HLS 200-1465] Applying ini 'clock_uncertainty=27%' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(14)
+INFO: [SYN 201-201] Setting up clock 'default' with an uncertainty of 2.7ns.
+INFO: [HLS 200-1465] Applying ini 'csim.O=true' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(28)
+INFO: [HLS 200-1907] Replacing 'config_csim -O=1' with 'config_sim -O=1' in current solution file
+INFO: [HLS 200-1465] Applying ini 'csim.clean=true' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(26)
+INFO: [HLS 200-1907] Replacing 'config_csim -O=1' with 'config_sim -O=1' in current solution file
+INFO: [HLS 200-1465] Applying ini 'package.output.format=ip_catalog' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(10)
+INFO: [HLS 200-1465] Applying ini 'syn.interface.m_axi_addr64=false' from /home/maserati/projects/zycrowd-mcnn-fpga/zc_hls_conv/hls_config.cfg(20)
+INFO: [SIM 211-2] *************** CSIM start ***************
+INFO: [SIM 211-4] CSIM will launch CLANG as the compiler.
+INFO: [HLS 200-2036] Building optimized C Simulation binaries
+make[1]: Entering directory '/home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv/hls/csim/build'
+   Compiling ../../../../../../zc_contract/src/zc_crc32.c in release mode
+   Compiling ../../../../../../zc_contract/src/layer_scheduler.c in release mode
+   Compiling ../../../../../../zc_hls_conv/tb/tb_conv_engine.cpp in release mode
+   Compiling ../../../../../../zc_hls_conv/src/conv_engine.cpp in release mode
+   Generating csim.exe
+make[1]: Leaving directory '/home/maserati/projects/zycrowd-mcnn-fpga/build/hls/zc_conv/hls/csim/build'
+[TB] L1 OK (90816 B, CRC 0x49B3F8F3)
+[TB] L2 OK (52992 B, CRC 0x3420F83B)
+[TB] L3 OK (26496 B, CRC 0xCA603CFB)
+[TB] L4 OK (9600 B, CRC 0x404B9291)
+[TB] M1 OK (129024 B, CRC 0x7352C5D1)
+[TB] M2 OK (59840 B, CRC 0xB9DBA347)
+[TB] M3 OK (35904 B, CRC 0xBF4BCCC2)
+[TB] M4 OK (19200 B, CRC 0x6FE1DEBD)
+[TB] S1 OK (122016 B, CRC 0xD7155F6B)
+[TB] S2 OK (64512 B, CRC 0x37E6926D)
+[TB] S3 OK (32256 B, CRC 0x785026FC)
+[TB] S4 OK (19200 B, CRC 0xA60D4F20)
+[TB] syn000 sayim 0.050336 OK
+[TB] L1 OK (90816 B, CRC 0xB5E34EDB)
+[TB] L2 OK (52992 B, CRC 0x23018A14)
+[TB] L3 OK (26496 B, CRC 0xD91E35CB)
+[TB] L4 OK (9600 B, CRC 0xA08D933D)
+[TB] M1 OK (129024 B, CRC 0xF23CE9C9)
+[TB] M2 OK (59840 B, CRC 0x5AE053B6)
+[TB] M3 OK (35904 B, CRC 0x21FED3C0)
+[TB] M4 OK (19200 B, CRC 0x35E950C9)
+[TB] S1 OK (122016 B, CRC 0xB3AB915E)
+[TB] S2 OK (64512 B, CRC 0x894FE34E)
+[TB] S3 OK (32256 B, CRC 0xCB05A8B1)
+[TB] S4 OK (19200 B, CRC 0xCC14BB95)
+[TB] syn001 sayim 0.115236 OK
+[TB] L1 OK (90816 B, CRC 0x24FDBBDD)
+[TB] L2 OK (52992 B, CRC 0x6C2941F2)
+[TB] L3 OK (26496 B, CRC 0x9E3D4D03)
+[TB] L4 OK (9600 B, CRC 0x76E04EC6)
+[TB] M1 OK (129024 B, CRC 0x4FFF51F9)
+[TB] M2 OK (59840 B, CRC 0x06CA2FD7)
+[TB] M3 OK (35904 B, CRC 0xE97BBAC4)
+[TB] M4 OK (19200 B, CRC 0x8CEE38F7)
+[TB] S1 OK (122016 B, CRC 0x4987EC89)
+[TB] S2 OK (64512 B, CRC 0x9A4B2B54)
+[TB] S3 OK (32256 B, CRC 0x75A3FA71)
+[TB] S4 OK (19200 B, CRC 0x8965ACB2)
+[TB] syn002 sayim 0.067971 OK
+[TB] L1 OK (90816 B, CRC 0x034AAA72)
+[TB] L2 OK (52992 B, CRC 0x67EA5182)
+[TB] L3 OK (26496 B, CRC 0xE42C1E5D)
+[TB] L4 OK (9600 B, CRC 0x8BDD4451)
+[TB] M1 OK (129024 B, CRC 0x2864444A)
+[TB] M2 OK (59840 B, CRC 0xE698FAA2)
+[TB] M3 OK (35904 B, CRC 0x5AF23A54)
+[TB] M4 OK (19200 B, CRC 0xF66C5D6A)
+[TB] S1 OK (122016 B, CRC 0x2B7522AD)
+[TB] S2 OK (64512 B, CRC 0x253661B2)
+[TB] S3 OK (32256 B, CRC 0x2C65390B)
+[TB] S4 OK (19200 B, CRC 0xCEDDD1EF)
+[TB] syn003 sayim 0.000000 OK
+[TB] 4 vektor, 0 hata -> PASS
+INFO: [SIM 211-1] CSim done with 0 errors.
+INFO: [SIM 211-3] *************** CSIM finish ***************
+INFO: [HLS 200-112] Total CPU user time: 578.74 seconds. Total CPU system time: 0.56 seconds. Total elapsed time: 579.42 seconds; peak allocated memory: 246.590 MB.
+INFO: [vitis-run 60-791] Total elapsed time: 0h 9m 43s
