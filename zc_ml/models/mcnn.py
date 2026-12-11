@@ -40,6 +40,10 @@ class MCNN(nn.Module):
             if s.column != COL_FUSE:
                 self.columns.setdefault(s.column, []).append(s.name)
 
+        if self.fuse_relu:
+            nn.init.normal_(self.fuse.weight, mean=0.01, std=0.01)
+            nn.init.constant_(self.fuse.bias, 0.1)
+
     def column_outputs(self, x: torch.Tensor) -> List[torch.Tensor]:
         """Gorevi: L4, M4, S4 cikislarini dondurur (kalibrasyon ve fuse icin)."""
         outs = []
