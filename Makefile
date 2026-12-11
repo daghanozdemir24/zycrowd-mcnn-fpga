@@ -65,7 +65,7 @@ sync:             ## model/vektor -> HLS tb_data, PS generated, SD hazirligi
 	bash scripts/zc_sync.sh
 
 test:
-	$(PY) -m pytest -q zc_verify/tests
+	env -u PYTHONPATH $(PY) -m pytest -p no:launch_testing -q zc_verify/tests   # ROS 2 eklentisi/PYTHONPATH karismasin
 
 hls:              ## C-sim + C-sentez + paket -> build/hls/ip_repo
 	cd zc_hls_conv && bash run_hls.sh all

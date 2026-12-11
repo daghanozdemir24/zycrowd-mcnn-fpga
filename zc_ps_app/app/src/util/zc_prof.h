@@ -8,8 +8,9 @@
 #include <stdint.h>
 #include "model_format.h"
 
-#define ZC_PROF_SLOTS   (ZC_N_LAYERS + 1u)   /* Gorevi: 13 katman + kare toplami | Birim: adet */
-#define ZC_PROF_FRAME   ZC_N_LAYERS           /* Gorevi: kare suresi indeksi */
+#define ZC_PROF_GRAB    ZC_N_LAYERS           /* Gorevi: goruntu alma + gri/olcekleme + x8 + flush suresi indeksi (HDMI maliyeti) */
+#define ZC_PROF_FRAME   (ZC_N_LAYERS + 1u)    /* Gorevi: kare suresi indeksi */
+#define ZC_PROF_SLOTS   (ZC_N_LAYERS + 2u)   /* Gorevi: 13 katman + GRAB + FRAME | Birim: adet */
 
 /* Cortex-A9 MPCore global timer (Zynq TRM, ug585: SCU 0xF8F0_0200). Vitis 2024.1 standalone + xiltimer
  * bu sayaci kendiliginden baslatmadigi icin XTime_GetTime() 0 donebilir; zc_prof_timer_enable() acar. */

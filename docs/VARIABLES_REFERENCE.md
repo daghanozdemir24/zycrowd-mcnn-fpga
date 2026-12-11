@@ -153,7 +153,7 @@ Proje genelindeki kritik sabitler, değişkenler ve veri yapıları. Aynı satı
 | `ZC_GTIMER_BASE`, `ZC_GTIMER_CTRL`, `ZC_GTIMER_CTRL_EN`, `zc_prof_timer_enable()` | `zc_prof.h/.c`, `zc_conv_drv.c` | `0xF8F00200`, `0xF8F00208`, `0x1` | Cortex-A9 global timer; xiltimer açmadığı için tek yerden açılır |
 | `ZC_GRAY_R/G/B_Q8` / `GRAY_*_Q8` | `zc_src_hdmi.c`, `transforms.py` | `77`, `150`, `29` | Tamsayı gri formülü; eğitim ile kart aynı ön işleme |
 | `ZC_LOG_TAG_CRC/CNT/PROF` / `TAG_*` | `zc_log.h`, `compare_dump.py`, `bench_uart.py` | `ZC_CRC`, `ZC_CNT`, `ZC_PROF` | UART satır protokolü |
-| `zc_prof_us[]`, `ZC_PROF_FRAME` | `zc_prof.h/.c` | `uint32_t[14]`, `13` | Katman ve kare süreleri (µs) |
+| `zc_prof_us[]`, `ZC_PROF_GRAB`, `ZC_PROF_FRAME` | `zc_prof.h/.c` | `uint32_t[15]`, `13`, `14` | Katman süreleri, görüntü alma + x8 süresi (`ZC_PROF GRAB`) ve kare süresi (µs) |
 | `ZC_IMAGE_SOURCE`, `ZC_USE_EMBEDDED_MODEL`, `ZC_LOG_LAYER_CRC`, `ZC_USE_IRQ`, `ZC_MAX_FRAMES`, `ZC_ENABLE_HDMI` | `main.c`, `UserConfig.cmake` | derleme bayrakları | Faz bazlı davranış (SD/desen/HDMI, gömülü model, CRC dökümü, kesme, kare sınırı) |
 | `USER_COMPILE_SOURCES`, `USER_INCLUDE_DIRECTORIES`, `USER_LINK_LIBRARIES`, `USER_LINKER_SCRIPT` | `UserConfig.cmake` | CMake değişkenleri | Ortak sözleşme kaynakları, -I yolları, `m`, `lscript.ld` |
 | `_STACK_SIZE`, `_HEAP_SIZE` | `lscript.ld` | `0x10000`, `0x100000` | Stack 64 KB, heap 1 MB |
