@@ -11,6 +11,7 @@ data:
   val_split: 0.1               # Gorevi: dogrulama orani | Birim: 0..1
 model:
   variant: mcnn                # Gorevi: mcnn (127.953 p) veya mcnn_half (36.279 p) | Bagimlilik: zc_ml/config.py layer_specs
+  fuse_relu: true              # Gorevi: fuse ciktisina ReLU (degistirmek yeniden egitim gerektirir; eski ReLU'suz checkpoint icin false) | Bagimlilik: ZC_FLAG_RELU
 train:
   epochs: 400                  # Gorevi: epoch sayisi | Birim: adet
   batch: 8                     # Gorevi: mini-batch | Birim: goruntu (RTX 4050 6 GB icin rahat)

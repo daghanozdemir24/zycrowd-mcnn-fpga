@@ -94,6 +94,7 @@ static float tb_fuse(void *, const zc_layer_desc_t *d, const uint32_t col[3], ui
                 acc += wf[c] * (float)q;
             }
         }
+        if ((d->flags & ZC_FLAG_RELU) && acc < 0.0f) acc = 0.0f;   // post/zc_fuse.c ile ayni
         sum += acc;
     }
     g_count = (float)(sum / ((const zc_model_header_t *)model_host)->density_scale);

@@ -121,3 +121,35 @@ def test_copied_constants(rel, name, expected):
     assert m, f"{name} {rel} icinde yok"
     v = m[1]
     assert (getattr(fmt, v) if v.startswith("ZC_") else int(v.rstrip("u"), 0)) == expected
+
+
+def test_q_block_out_of_file_rejected(gcc, tmp_path, random_model):
+    """bias/mq blogu dosya disina tasan tanimlayici hem Python hem C dogrulayicisinda reddedilir."""
+    import zlib
+    from zc_quant.fmt import LayerDesc, ModelHeader
+    from zc_quant.golden import ModelFormatError, check_blob
+    path, _, _ = random_model
+    blob = bytearray(path.read_bytes())
+    h = ModelHeader.unpack(bytes(blob))
+    o = fmt.ZC_DESC_OFF + 3 * fmt.ZC_DESC_BYTES                       # L4
+    d = LayerDesc.unpack(bytes(blob[o:o + fmt.ZC_DESC_BYTES]))
+    d.q_off = h.blob_off + h.blob_bytes                                # hizali ama 8*cout_pad bayt dosya disinda
+    blob[o:o + fmt.ZC_DESC_BYTES] = d.pack()
+    h.crc32 = zlib.crc32(bytes(blob[fmt.ZC_DESC_OFF:h.blob_off + h.blob_bytes])) & 0xFFFFFFFF
+    blob[0:fmt.ZC_HDR_BYTES] = h.pack()
+    bad = tmp_path / "bad.bin"
+    bad.write_bytes(bytes(blob))
+    with pytest.raises(ModelFormatError):
+        check_blob(bytes(blob))
+    harness = tmp_path / "v.c"
+    harness.write_text(r'''
+#include <stdio.h>
+#include "layer_scheduler.h"
+int main(int argc, char **argv) {
+  static uint8_t buf[ZC_MODEL_MAX_BYTES] __attribute__((aligned(64)));
+  FILE *f = fopen(argv[1], "rb"); size_t n = fread(buf, 1, sizeof buf, f); fclose(f);
+  printf("%d\n", zc_model_validate(buf, (uint32_t)n)); return 0; }''')
+    exe = tmp_path / "v"
+    subprocess.run([gcc, "-std=c11", f"-I{CONTRACT_INC}", str(harness), str(CONTRACT_SRC / "layer_scheduler.c"),
+                    str(CONTRACT_SRC / "zc_crc32.c"), "-o", str(exe)], check=True)
+    assert int(subprocess.run([str(exe), str(bad)], capture_output=True, text=True).stdout) == -5   # ZC_ERR_LAYOUT

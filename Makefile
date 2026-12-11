@@ -17,12 +17,23 @@ VEC_DIR ?= artifacts/vectors
 N_SYN ?= 4
 # Gorevi: rastgele bring-up modeli tohumu
 SEED ?= 1
+# Gorevi: HDMI zinciri (Faz 7) -- TEK anahtar: Vivado (build.tcl) ve Vitis (create_ws.py) ayni degeri okur
+# Kullanim: make vivado vitis ZC_ENABLE_HDMI=1   | Bagimlilik: build.tcl, create_ws.py, UserConfig.cmake
+ZC_ENABLE_HDMI ?= 0
+export ZC_ENABLE_HDMI
+# Gorevi: goruntu kaynagi (bos = UserConfig.cmake varsayilani; 0 SD, 1 desen, 2 HDMI) | Bagimlilik: create_ws.py
+ZC_IMAGE_SOURCE ?=
+ifneq ($(ZC_IMAGE_SOURCE),)
+export ZC_IMAGE_SOURCE
+endif
+# Gorevi: kanit dosyalarinin toplanacagi klasor | Bagimlilik: docs/evidence
+EVIDENCE_DIR ?= docs/evidence
 
-.PHONY: help setup train eval calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis clean
+.PHONY: help setup train eval eval-int8 calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis evidence clean
 
 help:
-	@echo "setup | train | eval | calib | qat | export | export-random | vectors | sync | test"
-	@echo "hls | hls-csim | hls-cosim | vivado | vitis | clean"
+	@echo "setup | train | eval | eval-int8 | calib | qat | export | export-random | vectors | sync | test"
+	@echo "hls | hls-csim | hls-cosim | vivado | vitis | evidence | clean   (HDMI: ZC_ENABLE_HDMI=1)"
 
 setup:            ## venv + torch(cu121) + requirements + pip -e .
 	bash scripts/zc_setup.sh
@@ -33,6 +44,8 @@ train:            ## Faz 1: float MCNN
 eval:
 	$(PY) -m zc_ml.evaluate --config $(TRAIN_CFG)
 
+eval-int8:        ## Faz 2: model.bin'in test MAE'si (altin model = kart) -> int8_eval.csv
+	$(PY) -m zc_quant.evaluate_int8 --config $(TRAIN_CFG) --model $(MODEL_DIR)/model.bin
 calib:            ## Faz 2: PTQ -> qparams.npz
 	$(PY) -m zc_quant.calibrate --config $(QUANT_CFG)
 
@@ -66,8 +79,10 @@ hls-cosim:
 vivado:           ## BD + bitstream + build/vivado/zycrowd.xsa
 	vivado -mode batch -nojournal -nolog -source zc_vivado_bd/tcl/build.tcl
 
-vitis:            ## build/vitis_ws: platform (xilffs) + zc_ps_app
+vitis:            ## build/vitis_ws: platform (xilffs) + zc_ps_app (gomulu model icin once 'make sync')
 	vitis -s zc_ps_app/scripts/create_ws.py
+evidence:         ## HLS/Vivado raporlarini ve log'lari docs/evidence altina tam haliyle kopyalar
+	bash scripts/zc_evidence.sh $(EVIDENCE_DIR)
 
 clean:            ## yalniz uretilen build ciktilarini siler (data/ ve artifacts/ckpt korunur)
 	rm -rf build/hls/* build/vivado/* build/vitis_ws/* zc_hls_conv/tb/tb_data/* zc_ps_app/app/src/generated/*

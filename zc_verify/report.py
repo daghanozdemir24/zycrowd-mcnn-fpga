@@ -38,8 +38,14 @@ def main() -> int:
     df = pd.DataFrame(rows)
     df.to_csv(REPORT_DIR / "summary.csv", index=False)
     print(df.to_string(index=False))
-    if len(rows) >= 2 and rows[1]["MAE"] > rows[0]["MAE"] * (1 + MAX_INT8_DEGRADATION):
-        print("[report] UYARI: INT8 MAE kaybi %5'i asiyor -> QAT (zc_quant/qat.py)")
+    by = {r["kaynak"]: r for r in rows}           # Gorevi: kaynak adina gore sonuclar (eksik dosya karismasin)
+    ref = by.get(FLOAT_CSV)
+    for name, what in ((INT8_CSV, "INT8 altin model"), (BOARD_CSV, "kart")):
+        if ref and name in by and by[name]["MAE"] > ref["MAE"] * (1 + MAX_INT8_DEGRADATION):
+            print(f"[report] UYARI: {what} MAE'si float'tan %{MAX_INT8_DEGRADATION * 100:.0f}'ten fazla kotu "
+                  f"({by[name]['MAE']:.2f} > {ref['MAE']:.2f}) -> QAT (zc_quant/qat.py)")
+    if INT8_CSV not in by:
+        print("[report] Not: int8_eval.csv yok -> 'make eval-int8'")
     return 0
 
 
