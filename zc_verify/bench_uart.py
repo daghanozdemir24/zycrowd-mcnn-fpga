@@ -1,7 +1,7 @@
 """zc_verify/bench_uart.py -- UART1'den profil satirlarini okuyup FPS / katman suresi raporlar.
 
 Satir bicimi (util/zc_log.h, util/zc_prof.c):
-    ZC_PROF <katman|FRAME> <mikrosaniye>
+    ZC_PROF <katman|GRAB|FRAME> <mikrosaniye>   (GRAB: goruntu alma + x8 + flush)
 Kullanim:  python -m zc_verify.bench_uart --port /dev/ttyUSB1 --frames 100
 """
 from __future__ import annotations

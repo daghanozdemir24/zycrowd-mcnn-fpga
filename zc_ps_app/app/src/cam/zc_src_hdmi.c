@@ -42,6 +42,7 @@ _Static_assert(ZC_HDMI_CROP_W <= ZC_HDMI_W, "kirpma bolgesi kareden genis");
 
 static XAxiVdma g_vdma;
 static uint32_t g_frame = 0u;
+static uint32_t g_park_fail = 0u;   /* Gorevi: park edilemeyen (VDMA durmus) kare sayisi | Birim: adet */
 
 static int hdmi_init(void)
 {
@@ -156,7 +157,15 @@ static int hdmi_grab(uint8_t *gray, uint32_t *frame_id)
      * VDMA'yi 'cur'a park et: o kareyi bitirince ayni tampona yazmaya devam eder, 'idx'e dokunmaz.
      * Park edilmezse donusum 1-2 kare suresinden uzun surdugunde VDMA 'idx'in uzerine yazabilir. */
     idx = ((uint32_t)cur + FRAME_COUNT - 1u) % FRAME_COUNT;
-    (void)XAxiVdma_StartParking(&g_vdma, cur, XAXIVDMA_WRITE);
+    /* 'cur' okunduktan sonra VDMA bir sonraki tampona gecmis olsa bile guvenli: 3 tamponda yazilan
+     * (cur veya cur+1) ve park hedefi (cur) hicbir zaman 'idx' olmaz. */
+    if (XAxiVdma_StartParking(&g_vdma, cur, XAXIVDMA_WRITE) != XST_SUCCESS) {
+        /* Kanal calismiyor (HDMI koptu / DMA hatasi): kare eski veya yirtik olabilir; uyar, yeniden baslat */
+        if (g_park_fail++ == 0u)
+            xil_printf("ZC_HDMI warn: VDMA calismiyor (sr=0x%08x), yeniden baslatiliyor\r\n", (unsigned int)sr);
+        XAxiVdma_ClearDmaChannelErrors(&g_vdma, XAXIVDMA_WRITE, XAXIVDMA_SR_ERR_ALL_MASK);
+        (void)XAxiVdma_DmaStart(&g_vdma, XAXIVDMA_WRITE);
+    }
     src = (const uint8_t *)(UINTPTR)FRAME_ADDR(idx);
 
     zc_cache_invalidate(FRAME_ADDR(idx), ZC_HDMI_STRIDE * ZC_HDMI_H); /* PL (VDMA) yazdi */

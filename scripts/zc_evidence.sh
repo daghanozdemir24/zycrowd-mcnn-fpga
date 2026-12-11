@@ -43,16 +43,21 @@ done
 echo "[zc_evidence] pytest calisiyor..."
 # ROS 2 (Humble) ortaminda PYTHONPATH'ten gelen launch_testing eklentisi pytest'i bozar: README ile ayni cagri
 pytest_rc=0                                                # Gorevi: pytest cikis kodu (gizlenmez)
-env -u PYTHONPATH "$PY" -m pytest -p no:launch_testing -q zc_verify/tests > "$OUT/pytest_results.txt" 2>&1 || pytest_rc=$?
-tail -n 1 "$OUT/pytest_results.txt"
-
-( cd "$OUT" && find . -maxdepth 1 -type f ! -name MANIFEST.sha256 -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/MANIFEST.sha256"
+pytest_tmp="$(mktemp)"                                     # Gorevi: sonuc once buraya; yalniz basariliysa kanit olur
+env -u PYTHONPATH "$PY" -m pytest -p no:launch_testing -q zc_verify/tests > "$pytest_tmp" 2>&1 || pytest_rc=$?
+tail -n 1 "$pytest_tmp"
 if ((${#missing[@]})); then
   echo "[zc_evidence] Bulunamayanlar (ilgili adimi calistirin):"
   printf '  - %s\n' "${missing[@]}"
 fi
 if ((pytest_rc != 0)); then
-  echo "[zc_evidence] HATA: pytest basarisiz (cikis $pytest_rc); $OUT/pytest_results.txt kanit olarak kullanilamaz"
+  # Basarisiz cikti kanit adiyla birakilmaz; eski MANIFEST de bu calismanin kopyalarina uymayacagi icin silinir
+  mv "$pytest_tmp" "$OUT/pytest_results.FAILED.txt"
+  rm -f "$OUT/pytest_results.txt" "$OUT/MANIFEST.sha256"
+  echo "[zc_evidence] HATA: pytest basarisiz (cikis $pytest_rc) -> $OUT/pytest_results.FAILED.txt; MANIFEST yazilmadi"
   exit "$pytest_rc"
 fi
+mv "$pytest_tmp" "$OUT/pytest_results.txt"
+rm -f "$OUT/pytest_results.FAILED.txt"
+( cd "$OUT" && find . -maxdepth 1 -type f ! -name MANIFEST.sha256 -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/MANIFEST.sha256"
 echo "[zc_evidence] Tamam -> $OUT (MANIFEST.sha256 ile)"
