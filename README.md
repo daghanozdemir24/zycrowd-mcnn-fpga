@@ -18,9 +18,9 @@ ZyCrowd implements a hardware-accelerated, INT8-quantized adaptation of the Mult
 | :--- | :--- | :--- | :--- |
 | **On-Board Throughput** | >= 10.0 FPS | **12.08 FPS** (`82.80 ms/frame`) | [UART Profiling Log](docs/evidence/uart_phase7_profiling.txt) |
 | **Hardware-Golden Match** | Bit-exact (`CRC32`) | **12 / 12 layers bit-exact** (HLS C-sim, Co-sim, Zybo PL) | [Pytest & Contract Suite](docs/evidence/pytest_results.txt); full HLS C-sim/Co-sim logs are collected with `make evidence` |
-| **INT8 PTQ Accuracy (Part B)** | MAE <= 37.97 (<= 1.05x FP32) | **MAE 35.48 / MSE 56.89** (`160x120` FP32: 36.16 / 58.03) | [Phase 1-2 Results](docs/PHASE1_2_RESULTS.md) |
-| **Post-Route Timing (Phase 7)** | WNS/WHS/WPWS >= 0 @ 100 MHz | **WNS +0.870 ns / WHS +0.020 ns / WPWS +0.264 ns** (`0/27,902` failing) | [Vivado Timing Report](docs/evidence/vivado_phase7_timing.txt) |
-| **XC7Z010 Fabric (Phase 7)** | Fit in 17.6K LUT / 60 BRAM / 80 DSP | **44.38% LUT / 45.83% BRAM / 100% DSP** | [Vivado Utilization Report](docs/evidence/vivado_phase7_utilization.txt) |
+| **INT8 PTQ Accuracy (Part B)** | MAE <= 37.56 (<= 1.05x FP32) | **MAE 35.22 / MSE 57.30** (`160x120` FP32: 35.77 / 58.62) | [Phase 1-2 Results](docs/PHASE1_2_RESULTS.md) |
+| **Post-Route Timing (Phase 7)** | WNS/WHS/WPWS >= 0 @ 100 MHz | **WNS +0.868 ns / WHS +0.018 ns / WPWS +0.264 ns** (`0/27,902` failing) | [Vivado Timing Report](docs/evidence/vivado_timing_full.rpt) |
+| **XC7Z010 Fabric (Phase 7)** | Fit in 17.6K LUT / 60 BRAM / 80 DSP | **44.38% LUT / 45.83% BRAM / 100% DSP** | [Vivado Utilization Report](docs/evidence/vivado_utilization_full.rpt) |
 | **HLS Pipeline Initiation** | `II <= 2`, Clock <= 10.0 ns | **Compute & Load loops `II = 1`**, est. `7.248-7.300 ns` | [Vitis HLS Synthesis Report](docs/evidence/hls_csynth_summary.txt) |
 
 ---
@@ -41,7 +41,7 @@ While `desenzhou/ShanghaiTechDataset` provides the ShanghaiTech Part A/B ground-
 | **Compute Platform** | Desktop GPU (FP32) | Zynq-7010 SoC FPGA (80 DSP48E1 @ 100 MHz + Cortex-A9) |
 | **Input Representation** | Full-resolution RGB (`1024x768`) | Grayscale `160x120` (6x6 block average of the centre `960x720` crop of `1280x720` HDMI) |
 | **Precision** | 32-bit Floating Point | **INT8 weights & activations** (`model.bin`: 146,240 B) |
-| **ShanghaiTech Part B MAE** | 26.4 (full-resolution FP32) | **35.48** (`160x120` INT8 PTQ; beats `160x120` FP32 at 36.16) |
+| **ShanghaiTech Part B MAE** | 26.4 (full-resolution FP32) | **35.22** (`160x120` INT8 PTQ; beats `160x120` FP32 at 35.77) |
 | **Real-Time Target** | Offline / GPU benchmark | **12.08 FPS** (`82.80 ms/frame`) standalone on ZYBO Rev. B |
 
 > **Engineering trade-off:** Reducing the input to `160x120` grayscale cuts input pixel volume by ~38x so all 12 layers plus the HDMI-in VDMA path fit inside 45.83% of XC7Z010 BRAMs at 12.08 FPS. A `240x180` experiment lowered FP32 MAE to `31.86` (-11.9%), but increased compute latency by `2.25x` and line-buffer BRAM by `1.50x`, violating the >= 10 FPS budget ([details](docs/PHASE1_2_RESULTS.md)).
@@ -63,7 +63,7 @@ Standalone MMU maps virtual addresses 1:1 to physical DDR3 so Cortex-A9 and PL H
 | Region | Address Range | Size | Owner / Purpose |
 | :--- | :--- | :---: | :--- |
 | **Application & Stack** | `0x0010_0000 - 0x17FF_FFFF` | 383 MB | Bare-metal ELF (`lscript.ld`), heap, stack |
-| **`MODEL_BASE`** | `0x1800_0000 - 0x1803_FFFF` | 256 KB | Packed `model.bin` (`146,240 B`, `v0x0100`, `CRC32=0x735E182E`) |
+| **`MODEL_BASE`** | `0x1800_0000 - 0x1803_FFFF` | 256 KB | Packed `model.bin` (`146,240 B`, `v0x0100`, `CRC32=0xEB413EE4`) |
 | **`FM_SLOT(0..7)`** | `0x1810_0000 - 0x184F_FFFF` | 8 x 512 KB | Intermediate INT8 feature-map ping-pong slots |
 | **`FRAME_ADDR(0..2)`** | `0x1900_0000 - 0x19BF_FFFF` | 3 x 4 MB | Phase 7 VDMA S2MM circular RGB buffers (`1280x720x3`) |
 
@@ -170,7 +170,7 @@ make evidence
 * [x] **Phases 5-6 (`v0.6.0`):** On-board ZYBO Rev. B bring-up, 12/12 layer bit-exact verification, GIC IRQ workflow, steady **12.08 FPS** (`82.80 ms/frame`).
 * [x] **Phase 7 (Hardware & Driver):** `dvi2rgb` + `v_vid_in_axi4s` + `AXI VDMA` (`WNS +0.870 ns`, `44.38% LUT`, `45.83% BRAM`), Vitis SDT BSP, `zc_src_hdmi.c` driver, and `12.08 FPS` regression test.
 * [ ] **Phase 7 Field Test (Pending HDMI Cable):** Live 1280x720@60 Hz HDMI lock (`ZC_IMAGE_SOURCE=2`), RGB byte-order check and FPS with the HDMI conversion included (figures above use the pattern source).
-* [ ] **Re-validate after review fixes:** the fusion layer now applies a per-pixel ReLU like the original MCNN (`model.fuse_relu`, `ZC_FLAG_RELU` on descriptor F), which removes negative counts. Retrain/recalibrate, then refresh MAE (`make eval eval-int8`) and the on-board numbers. Older `model.bin` files without the flag behave exactly as before.
+* [x] **Re-validate after review fixes:** the fusion layer now applies a per-pixel ReLU like the original MCNN (`model.fuse_relu`, `ZC_FLAG_RELU` on descriptor F), which removes negative counts. Retrain/recalibrate, then refresh MAE (`make eval eval-int8`) and the on-board numbers. Older `model.bin` files without the flag behave exactly as before.
 * [ ] **Standalone SD Deployment (Pending microSD Card):** `ZC_IMAGE_SOURCE=0` `.PGM` ingestion and standalone `BOOT.BIN` boot.
 
 ---
