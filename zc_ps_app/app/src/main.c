@@ -110,9 +110,11 @@ int main(void)
     for (;;) {
         float count = 0.0f;                    /* Gorevi: kare sayimi | Birim: kisi */
         zc_prof_layer_begin(ZC_PROF_FRAME);
+        zc_prof_layer_begin(ZC_PROF_GRAB);
         if (src->grab(g_gray, &ctx.frame_id) != 0) { zc_log_err("grab", -1); break; }
         zc_x8_build(g_gray, (uint8_t *)FM_SLOT(ZC_SLOT_X8));
         zc_cache_flush(FM_SLOT(ZC_SLOT_X8), ZC_X8_BYTES);          /* Kural 1 */
+        zc_prof_layer_end(ZC_PROF_GRAB);                            /* HDMI'de donusum maliyeti burada gorunur */
         r = zc_sched_run((const uint8_t *)MODEL_BASE, MODEL_BASE, slots, &be, &count);
         zc_prof_layer_end(ZC_PROF_FRAME);
         if (r != ZC_OK) { zc_log_err("sched_run", r); break; }

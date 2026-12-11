@@ -41,12 +41,18 @@ for f in "$REPORTS"/uart_*.txt "$REPORTS"/compare_dump*.txt "$REPORTS"/bench_uar
 done
 
 echo "[zc_evidence] pytest calisiyor..."
-"$PY" -m pytest -q zc_verify/tests > "$OUT/pytest_results.txt" 2>&1 || true
+# ROS 2 (Humble) ortaminda PYTHONPATH'ten gelen launch_testing eklentisi pytest'i bozar: README ile ayni cagri
+pytest_rc=0                                                # Gorevi: pytest cikis kodu (gizlenmez)
+env -u PYTHONPATH "$PY" -m pytest -p no:launch_testing -q zc_verify/tests > "$OUT/pytest_results.txt" 2>&1 || pytest_rc=$?
 tail -n 1 "$OUT/pytest_results.txt"
 
 ( cd "$OUT" && find . -maxdepth 1 -type f ! -name MANIFEST.sha256 -print0 | sort -z | xargs -0 sha256sum ) > "$OUT/MANIFEST.sha256"
 if ((${#missing[@]})); then
   echo "[zc_evidence] Bulunamayanlar (ilgili adimi calistirin):"
   printf '  - %s\n' "${missing[@]}"
+fi
+if ((pytest_rc != 0)); then
+  echo "[zc_evidence] HATA: pytest basarisiz (cikis $pytest_rc); $OUT/pytest_results.txt kanit olarak kullanilamaz"
+  exit "$pytest_rc"
 fi
 echo "[zc_evidence] Tamam -> $OUT (MANIFEST.sha256 ile)"
