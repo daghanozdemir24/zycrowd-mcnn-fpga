@@ -37,6 +37,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     ap.add_argument("--config", type=Path, default=Path("configs/mcnn_gray_160x120.yaml"))
     ap.add_argument("--model", type=Path, default=Path("artifacts/model/model.bin"))
     ap.add_argument("--limit", type=int, default=0, help="0 = tum test seti")
+    ap.add_argument("--out", type=Path, default=None, help="CSV yolu (varsayilan <report_dir>/int8_eval.csv)")
     a = ap.parse_args(argv)
 
     cfg = load_config(a.config)
@@ -49,7 +50,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         raise SystemExit(f"model.bin {gm.hdr.in_w}x{gm.hdr.in_h}, veri seti {dc.in_w}x{dc.in_h}: uyusmuyor")
 
     n = len(test) if a.limit <= 0 else min(a.limit, len(test))
-    out = Path(cfg.train.report_dir) / REPORT_NAME
+    out = a.out or Path(cfg.train.report_dir) / REPORT_NAME
     out.parent.mkdir(parents=True, exist_ok=True)
     ae = se = 0.0
     with open(out, "w", newline="", encoding="utf-8") as fh:

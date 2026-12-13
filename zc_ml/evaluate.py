@@ -38,13 +38,14 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, default=Path("configs/mcnn_gray_160x120.yaml"))
     ap.add_argument("--ckpt", type=Path, default=Path("artifacts/ckpt/mcnn_float.pt"))
+    ap.add_argument("--out", type=Path, default=None, help="CSV yolu (varsayilan <report_dir>/float_eval.csv)")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = MCNN(cfg.model.variant, cfg.model.fuse_relu).to(dev)
     model.load_state_dict(torch.load(a.ckpt, map_location=dev)["model"])
     loader = make_loaders(cfg)["test"]
-    out = Path(cfg.train.report_dir) / REPORT_NAME
+    out = a.out or Path(cfg.train.report_dir) / REPORT_NAME
     out.parent.mkdir(parents=True, exist_ok=True)
     model.eval()
     with open(out, "w", newline="", encoding="utf-8") as fh, torch.no_grad():

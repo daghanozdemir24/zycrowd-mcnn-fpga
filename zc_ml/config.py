@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import List, Literal
+from typing import Dict, List, Literal, Optional
 
 import yaml
 
@@ -104,6 +104,13 @@ class DataCfg:
     sigma_mode: Literal["fixed", "adaptive"] = "fixed"  # Gorevi: Part B sabit, Part A uyarlamali | Birim: -
     cache_dir: str = "data/cache"       # Gorevi: .npy yogunluk onbellegi | Birim: yol
     val_split: float = 0.1              # Gorevi: train icinden ayrilan dogrulama orani | Birim: oran 0..1
+    # --- v2 egitim artirimi (varsayilanlar eski davranisi korur: aug=false, yalniz 'part') ---
+    train_parts: Optional[Dict[str, int]] = None  # Gorevi: egitim parcalari ve epoch basina tekrar, or. {B: 2, A: 1}; None = {part: 1} | Birim: adet
+    aug: bool = False                   # Gorevi: cok olcekli kirpma + fotometrik artirim (zc_ml/data/augment.py) | Birim: bool
+    p_full: float = 0.3                 # Gorevi: artirimda tam kare olasiligi (test/kart protokolu) | Birim: 0..1
+    scale_min: float = 0.4              # Gorevi: en kucuk kirpma olcegi | Birim: oran
+    scale_max: float = 1.0              # Gorevi: en buyuk kirpma olcegi | Birim: oran
+    photometric: bool = True            # Gorevi: kontrast/parlaklik/gama/bulaniklik/gurultu | Birim: bool
 
 
 @dataclass
@@ -123,6 +130,13 @@ class TrainCfg:
     amp: bool = True             # Gorevi: RTX 4050'de karisik hassasiyet | Birim: bool
     ckpt_dir: str = "artifacts/ckpt"        # Gorevi: checkpoint klasoru | Birim: yol
     report_dir: str = "artifacts/reports"   # Gorevi: CSV rapor klasoru | Birim: yol
+    # --- v2 egitim dongusu (varsayilanlar eski davranisi korur) ---
+    sched: Literal["const", "cosine"] = "const"  # Gorevi: ogrenme orani plani | Birim: -
+    warmup_epochs: int = 0       # Gorevi: cosine oncesi dogrusal isinma | Birim: epoch
+    lr_min_ratio: float = 0.01   # Gorevi: cosine sonunda lr / lr_baslangic | Birim: oran
+    ema: float = 0.0             # Gorevi: agirliklarin ussel hareketli ortalamasi (0 = kapali; or. 0.999) | Birim: -
+    count_loss_w: float = 0.0    # Gorevi: kayba eklenen |tahmin - gercek| sayim terimi agirligi | Birim: 1/kisi
+    eval_every: int = 5          # Gorevi: dogrulama araligi | Birim: epoch
 
 
 @dataclass
@@ -157,6 +171,11 @@ def load_config(path: str | Path) -> ZcConfig:
     if cfg.data.in_w != IMG_W or cfg.data.in_h != IMG_H:
         # Cozunurluk deneyi (Faz 1) icin izinli; donanima gidecek model IMG_W x IMG_H olmali.
         print(f"[zc_ml.config] UYARI: {cfg.data.in_w}x{cfg.data.in_h} != ZC_IMG {IMG_W}x{IMG_H} (yalniz deney)")
+    tp = cfg.data.train_parts
+    if tp is not None and (not tp or any(k not in ("A", "B") or int(v) < 1 for k, v in tp.items())):
+        raise ValueError("data.train_parts: anahtarlar A/B, tekrar >= 1 olmali (or. {B: 2, A: 1})")
+    if not 0.0 < cfg.data.scale_min <= cfg.data.scale_max <= 1.0:
+        raise ValueError("0 < data.scale_min <= data.scale_max <= 1 olmali")
     if cfg.data.density_scale != DENSITY_SCALE:
         raise ValueError("density_scale model_format.h ZC_DENSITY_SCALE ile ayni olmali")
     return cfg
