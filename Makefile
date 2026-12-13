@@ -31,7 +31,7 @@ endif
 # Gorevi: kanit dosyalarinin toplanacagi klasor | Bagimlilik: docs/evidence
 EVIDENCE_DIR ?= docs/evidence
 
-.PHONY: help setup train eval eval-int8 experiments exp-summary ood calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis evidence clean
+.PHONY: help setup train eval eval-int8 experiments exp-summary ood calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis boot evidence clean
 
 help:
 	@echo "setup | train | eval | eval-int8 | calib | qat | export | export-random | vectors | sync | test"
@@ -92,6 +92,9 @@ vivado:           ## BD + bitstream + build/vivado/zycrowd.xsa
 
 vitis:            ## build/vitis_ws: platform (xilffs) + zc_ps_app (gomulu model icin once 'make sync')
 	vitis -s zc_ps_app/scripts/create_ws.py
+boot:             ## SD acilisi icin build/boot/BOOT.BIN (FSBL+bit+elf); ZC_SD_MOUNT verilirse SD'ye kopyalar
+	bash scripts/zc_bootbin.sh
+
 evidence:         ## HLS/Vivado raporlarini ve log'lari docs/evidence altina tam haliyle kopyalar
 	bash scripts/zc_evidence.sh $(EVIDENCE_DIR)
 

@@ -25,6 +25,9 @@ ENTRY(_vector_table)
 
 SECTIONS
 {
+/* ZC: .note.gnu.build-id 0x0'a (OCM) duserek SD acilisinda FSBL'i eziyordu; gereksiz, atilir. */
+/DISCARD/ : { *(.note.gnu.build-id) }
+
 .text : {
    KEEP (*(.vectors))
    *(.boot)

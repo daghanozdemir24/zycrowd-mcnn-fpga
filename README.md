@@ -171,7 +171,7 @@ make evidence
 * [x] **Phase 7 (Hardware & Driver):** `dvi2rgb` + `v_vid_in_axi4s` + `AXI VDMA` (`WNS +0.870 ns`, `44.38% LUT`, `45.83% BRAM`), Vitis SDT BSP, `zc_src_hdmi.c` driver, and `12.08 FPS` regression test.
 * [ ] **Phase 7 Field Test (Pending HDMI Cable):** Live 1280x720@60 Hz HDMI lock (`ZC_IMAGE_SOURCE=2`), RGB byte-order check and FPS with the HDMI conversion included (figures above use the pattern source).
 * [x] **Re-validate after review fixes:** the fusion layer now applies a per-pixel ReLU like the original MCNN (`model.fuse_relu`, `ZC_FLAG_RELU` on descriptor F), which removes negative counts. Retrain/recalibrate, then refresh MAE (`make eval eval-int8`) and the on-board numbers. Older `model.bin` files without the flag behave exactly as before.
-* [ ] **Standalone SD Deployment (Pending microSD Card):** `ZC_IMAGE_SOURCE=0` `.PGM` ingestion and standalone `BOOT.BIN` boot.
+* [x] **Standalone SD Deployment (`v0.8.1`):** `make boot` -> `BOOT.BIN` (FSBL + bitstream + app), JP5 = SD; boots without JTAG, 316-image SD run bit-exact vs. golden. Fix: `.note.gnu.build-id` discarded in `lscript.ld` (36 B LOAD segment at 0x0 overwrote the running FSBL).
 
 ---
 
