@@ -71,3 +71,58 @@ def downsample_sum(d: np.ndarray, f: int = OUT_STRIDE) -> np.ndarray:
     """Gorevi: MCNN cikis cozunurlugune (1/4) toplam koruyarak indirger."""
     h, w = d.shape
     return d[:h // f * f, :w // f * f].reshape(h // f, f, w // f, f).sum(axis=(1, 3))
+
+
+# ---------------------------------------------------------------------------
+# Hizli yol (egitimde anlik artirim icin): cekirdek onbellegi + nokta basina sigma
+# density_map ile ayni cekirdegi uretir (ayni gaussian_filter, ayni kesme, kenarda ayni yeniden
+# normalizasyon); fark yalniz hizdadir. Esdegerlik: zc_verify/tests/test_augment.py.
+# ---------------------------------------------------------------------------
+SIGMA_QUANT: float = 0.001      # Gorevi: sigma onbellek adimi (cekirdek farki < 1e-4) | Birim: piksel
+SIGMA_MIN: float = 0.5          # Gorevi: en kucuk sigma (density_map ile ayni alt sinir) | Birim: piksel
+_KCACHE: dict = {}              # Gorevi: sigma -> (r, normalize olmamis tam cekirdek)
+
+
+def _kernel(sigma: float) -> Tuple[int, np.ndarray]:
+    """Gorevi: (r, [2r+1, 2r+1] cekirdek) -- _stamp'in kenar disi durumda urettigi pencerenin aynisi."""
+    key = round(sigma / SIGMA_QUANT)
+    k = _KCACHE.get(key)
+    if k is None:
+        s = key * SIGMA_QUANT
+        r = int(np.ceil(TRUNCATE * s))
+        one = np.zeros((2 * r + 1, 2 * r + 1), np.float32)
+        one[r, r] = 1.0
+        k = (r, gaussian_filter(one, s, mode="constant", truncate=TRUNCATE))
+        _KCACHE[key] = k
+    return k
+
+
+def point_sigmas(points: np.ndarray, src_w: int, mode: str, beta: float = GAUSS_BETA,
+                 k: int = GAUSS_K) -> np.ndarray:
+    """Gorevi: nokta basina sigma, KAYNAK piksel cinsinden (N,). Hedef olcege sx ile carpilarak kullanilir.
+
+    fixed: GAUSS_SIGMA_PART_B * src_w / 1024 (density_map ile ayni hedef sigma'yi verir).
+    adaptive: beta * ortalama k-NN mesafesi; nokta sayisi <= k ise NaN (hedefte GAUSS_SIGMA_FALLBACK kullanilir).
+    """
+    n = len(points)
+    if mode != "adaptive":
+        return np.full(n, GAUSS_SIGMA_PART_B * src_w / PART_B_SRC_W, np.float32)
+    if n <= k:
+        return np.full(n, np.nan, np.float32)
+    dist, _ = KDTree(points).query(points, k=k + 1)
+    return (beta * dist[:, 1:].mean(axis=1)).astype(np.float32)
+
+
+def density_fast(pts: np.ndarray, sig: np.ndarray, dst_wh: Tuple[int, int]) -> np.ndarray:
+    """Gorevi: hedef koordinatli noktalar (N,2) ve hedef sigma'lar (N,) -> [H, W] yogunluk (toplam = N)."""
+    W, H = dst_wh
+    d = np.zeros((H, W), np.float32)
+    for (px, py), s in zip(pts, sig):
+        x, y = min(max(int(px), 0), W - 1), min(max(int(py), 0), H - 1)
+        r, g = _kernel(GAUSS_SIGMA_FALLBACK if not np.isfinite(s) else max(float(s), SIGMA_MIN))
+        x0, x1, y0, y1 = max(0, x - r), min(W, x + r + 1), max(0, y - r), min(H, y + r + 1)
+        c = g[y0 - y + r:y1 - y + r, x0 - x + r:x1 - x + r]
+        t = c.sum()
+        if t > 0:
+            d[y0:y1, x0:x1] += c / t
+    return d
