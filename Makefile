@@ -15,6 +15,8 @@ MODEL_DIR ?= artifacts/model
 VEC_DIR ?= artifacts/vectors
 # Gorevi: sentetik vektor sayisi | Bagimlilik: configs/quant_int8.yaml export.n_synthetic_vectors
 N_SYN ?= 4
+EXPS ?=
+OOD_DIR ?= data/ood
 # Gorevi: rastgele bring-up modeli tohumu
 SEED ?= 1
 # Gorevi: HDMI zinciri (Faz 7) -- TEK anahtar: Vivado (build.tcl) ve Vitis (create_ws.py) ayni degeri okur
@@ -29,7 +31,7 @@ endif
 # Gorevi: kanit dosyalarinin toplanacagi klasor | Bagimlilik: docs/evidence
 EVIDENCE_DIR ?= docs/evidence
 
-.PHONY: help setup train eval eval-int8 calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis evidence clean
+.PHONY: help setup train eval eval-int8 experiments exp-summary ood calib qat export export-random vectors sync test hls hls-csim hls-cosim vivado vitis evidence clean
 
 help:
 	@echo "setup | train | eval | eval-int8 | calib | qat | export | export-random | vectors | sync | test"
@@ -46,6 +48,15 @@ eval:
 
 eval-int8:        ## Faz 2: model.bin'in test MAE'si (altin model = kart) -> int8_eval.csv
 	$(PY) -m zc_quant.evaluate_int8 --config $(TRAIN_CFG) --model $(MODEL_DIR)/model.bin
+experiments:      ## Dogruluk deneyleri: egitim+kalibrasyon+INT8 degerlendirme+ozet (EXPS="v2b v2ab" ile secilir)
+	bash scripts/zc_experiments.sh run $(EXPS)
+
+exp-summary:      ## Deney karsilastirma tablosu (artifacts/exp/summary.csv)
+	bash scripts/zc_experiments.sh summary
+
+ood:              ## Dagilim disi goruntu teshisi (OOD_DIR klasoru; float/INT8, doygunluk, parcali sayim)
+	$(PY) -m zc_verify.ood_probe --images $(OOD_DIR) --model $(MODEL_DIR)/model.bin --ckpt artifacts/ckpt/mcnn_float.pt --tiles 1,2,3
+
 calib:            ## Faz 2: PTQ -> qparams.npz
 	$(PY) -m zc_quant.calibrate --config $(QUANT_CFG)
 
